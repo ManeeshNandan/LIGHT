@@ -224,3 +224,12 @@ def categories(request):
         if not isinstance(name,str) or not name.strip() or len(name.strip())>120:return JsonResponse({'error':'Invalid category'},status=400)
         Category.objects.get_or_create(name=name.strip())
     return JsonResponse({'categories':list(Category.objects.filter(active=True).order_by('name').values('id','name'))})
+
+@require_http_methods(['GET'])
+def similar_tickets(request):
+    p=profile(request)
+    if not p:return JsonResponse({'error':'Authentication required'},status=403)
+    term=request.GET.get('subject','').strip()[:150]
+    if len(term)<4:return JsonResponse({'matches':[]})
+    q=scope(p).exclude(status__in=['resolved','closed']).filter(title__iexact=term)
+    return JsonResponse({'matches':[{'id':str(t.pk),'reference':t.reference,'title':t.title,'status':t.get_status_display()} for t in q.order_by('-created')[:5]]})

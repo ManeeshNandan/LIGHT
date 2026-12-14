@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox
+from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate
 admin.site.register([Department,Profile,Ticket,Reply,ITTeam,SLAPolicy,Branding,Category])
 @admin.register(Audit,Transfer,Assignment)
 class AuditAdmin(admin.ModelAdmin):
@@ -14,3 +14,9 @@ class OutboxAdmin(admin.ModelAdmin):
     def has_add_permission(self,request):return False
     def has_change_permission(self,request,obj=None):return False
     def has_delete_permission(self,request,obj=None):return False
+
+@admin.register(TicketTemplate,ReplyTemplate)
+class TemplateAdmin(admin.ModelAdmin):
+    list_display=('name','team','active')
+    list_filter=('team','active')
+    search_fields=('name',)

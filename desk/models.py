@@ -112,3 +112,19 @@ class EmailOutbox(models.Model):
     last_error=models.CharField(max_length=120,blank=True)
     class Meta:
         indexes=[models.Index(fields=['state','next_attempt'],name='desk_email_state_attempt_idx')]
+
+class TicketTemplate(models.Model):
+    name=models.CharField(max_length=120,unique=True)
+    subject=models.CharField(max_length=150)
+    description=models.TextField()
+    team=models.ForeignKey(ITTeam,on_delete=models.PROTECT)
+    category=models.ForeignKey(Category,on_delete=models.PROTECT,null=True,blank=True)
+    active=models.BooleanField(default=True)
+    def __str__(self):return self.name
+
+class ReplyTemplate(models.Model):
+    name=models.CharField(max_length=120)
+    body=models.TextField()
+    team=models.ForeignKey(ITTeam,on_delete=models.PROTECT)
+    active=models.BooleanField(default=True)
+    def __str__(self):return self.name

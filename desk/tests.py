@@ -248,3 +248,20 @@ class ScopeTests(TestCase):
         self.assertEqual(self.client.post(url,json.dumps({'status':'resolved','resolution_reason':'Replaced faulty cable'}),content_type='application/json').status_code,200)
         t.refresh_from_db()
         self.assertEqual(t.resolution_reason,'Replaced faulty cable')
+
+    def test_templates_and_duplicate_suggestions(self):
+        from .models import ITTeam, TicketTemplate, ReplyTemplate
+        dept=Department.objects.create(name='Ward18')
+        hidden=Department.objects.create(name='Private18')
+        team=ITTeam.objects.create(name='Infra18')
+        u=get_user_model().objects.create_user(username='employee18')
+        Profile.objects.create(user=u,department=dept)
+        TicketTemplate.objects.create(name='Printer',subject='Printer failure',description='Describe issue',team=team)
+        ReplyTemplate.objects.create(name='Investigating',body='Checking issue',team=team)
+        t=Ticket.objects.create(title='Printer failure',description='Test',department=dept,team=team,creator=u)
+        Ticket.objects.create(title='Printer failure',description='Hidden',department=hidden,team=team,creator=u)
+        self.client.force_login(u)
+        matches=self.client.get('/api/tickets/similar/',{'subject':'printer failure'}).json()['matches']
+        self.assertEqual([m['id'] for m in matches],[str(t.pk)])
+        self.assertContains(self.client.get('/'),'Printer failure')
+        self.assertNotContains(self.client.get('/tickets/'+str(t.pk)+'/'),'Checking issue')

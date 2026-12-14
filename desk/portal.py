@@ -11,7 +11,7 @@ from django.views.decorators.http import require_http_methods
 from django.core.cache import cache
 from hashlib import sha256
 from django.conf import settings
-from .models import Ticket, ITTeam, Category, Profile, Notification, Audit
+from .models import Ticket, ITTeam, Category, Profile, Notification, Audit, TicketTemplate, ReplyTemplate
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
 from django.views.decorators.cache import never_cache
@@ -103,6 +103,10 @@ def workspace(request):
     chart_data['monthly']=[[m.strftime('%b'),opened.get((m.year,m.month),0),closed.get((m.year,m.month),0)] for m in months]
     rating_counts=dict(q.filter(status__in=['resolved','closed'],rating__range=(1,5)).values_list('rating').annotate(n=Count('pk')))
     chart_data['ratings']=[[i,rating_counts.get(i,0)] for i in range(1,6)]
+    from django.db.models.functions import Lower, Trim
+    chart_data['recurring']=[[row['normalized'],row['n']] for row in q.annotate(normalized=Lower(Trim('title'))).values('normalized').annotate(n=Count('pk')).filter(n__gt=1).order_by('-n','normalized')[:10]]
+    priority=request.GET.get('priority','')
+    if priority in ('low','normal','high','critical'):q=q.filter(priority=priority)
     department=request.GET.get('department','')[:120]
     if department:q=q.filter(department__name=department)
     term=request.GET.get('q','')[:150];status=request.GET.get('status','')
@@ -115,7 +119,7 @@ def workspace(request):
     if status in Ticket.Status.values:q=q.filter(status=status)
     page=Paginator(q.select_related('department','team','category','assignee').order_by('-created','pk'),25).get_page(request.GET.get('page'))
     params=request.GET.copy();params.pop('page',None)
-    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
+    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'selected_priority':priority,'ticket_templates':list(TicketTemplate.objects.filter(active=True,team__active=True).filter(Q(category__isnull=True)|Q(category__active=True)).order_by('name').values('id','name','subject','description','team_id','category_id')[:100]),'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
 @never_cache
 @login_required(login_url='/login/')
 def ticket_page(request,pk):
@@ -125,7 +129,7 @@ def ticket_page(request,pk):
     manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and p.team_id==t.team_id)
     replies=t.replies.select_related('author').order_by('created')
     if p.role=='employee':replies=replies.filter(internal=False)
-    return render(request,'desk/ticket.html',{'profile':p,'t':t,'manage':manage,'can_assign':manage and p.role in ('manager','admin'),'replies':replies,'teams':ITTeam.objects.filter(active=True),'technicians':Profile.objects.filter(team=t.team,role__in=['agent','manager'],user__is_active=True).select_related('user') if t.team_id else Profile.objects.none(),'statuses':Ticket.Status.choices,'brand':Branding.objects.filter(pk=1).first(),'attachments':t.attachments.defer('content').order_by('created'),'status_history':Audit.objects.filter(ticket=t).select_related('actor').order_by('created') if p.role!='employee' else Audit.objects.none(),'transfers':t.transfers.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.transfers.none(),'assignments':t.assignments.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.assignments.none()})
+    return render(request,'desk/ticket.html',{'profile':p,'t':t,'manage':manage,'reply_templates':list(ReplyTemplate.objects.filter(active=True,team=t.team).order_by('name').values('id','name','body')[:100]) if manage else [],'can_assign':manage and p.role in ('manager','admin'),'replies':replies,'teams':ITTeam.objects.filter(active=True),'technicians':Profile.objects.filter(team=t.team,role__in=['agent','manager'],user__is_active=True).select_related('user') if t.team_id else Profile.objects.none(),'statuses':Ticket.Status.choices,'brand':Branding.objects.filter(pk=1).first(),'attachments':t.attachments.defer('content').order_by('created'),'status_history':Audit.objects.filter(ticket=t).select_related('actor').order_by('created') if p.role!='employee' else Audit.objects.none(),'transfers':t.transfers.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.transfers.none(),'assignments':t.assignments.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.assignments.none()})
 
 
 @never_cache
