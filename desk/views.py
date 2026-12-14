@@ -7,7 +7,7 @@ import csv
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -31,13 +31,13 @@ def notify(t,actor,message,internal=False):
     Notification.objects.bulk_create([Notification(recipient_id=i,ticket=t,message=message) for i in ids])
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
     if not p:return JsonResponse({'error':'Authentication required'},status=403)
     if request.method=='GET':
-        return JsonResponse({'tickets':[record(t) for t in scope(p).select_related('department','team').order_by('-created')[:200]]})
+        return JsonResponse({'tickets':[record(t) for t in scope(p).select_related('department','team','category').order_by('-created')[:200]]})
     d=payload(request)
     title=d.get('title'); body=d.get('description'); priority=d.get('priority','normal')
     if not isinstance(title,str) or not title.strip() or len(title)>150 or not isinstance(body,str) or not body.strip() or len(body)>10000 or priority not in ['low','normal','high','critical']:
@@ -47,7 +47,12 @@ def tickets(request):
     if not isinstance(dest,int) or isinstance(dest,bool):return JsonResponse({'error':'Destination required'},status=400)
     target=ITTeam.objects.filter(pk=dest,active=True).first()
     if not target:return JsonResponse({'error':'Invalid destination'},status=400)
-    t=Ticket.objects.create(title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=sla_for(priority))
+    category=None
+    if d.get('category') is not None:
+        if type(d['category']) is not int:return JsonResponse({'error':'Invalid category'},status=400)
+        category=Category.objects.filter(pk=d['category'],active=True).first()
+        if not category:return JsonResponse({'error':'Invalid category'},status=400)
+    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=sla_for(priority))
     notify(t,request.user,'New ticket')
     return JsonResponse(record(t),status=201)
 @require_http_methods(['GET','POST'])
@@ -193,3 +198,14 @@ def export_tickets(request):
     for t in scope(p).select_related('department','team').order_by('-created').iterator():
         writer.writerow([safe(v) for v in (t.id,t.title,t.department.name,t.team.name if t.team else '',t.priority,t.status,t.created,t.resolved_at,t.rating)])
     return response
+
+@require_http_methods(['GET','POST'])
+def categories(request):
+    p=profile(request)
+    if not p:return JsonResponse({'error':'Forbidden'},status=403)
+    if request.method=='POST':
+        if p.role!='admin':return JsonResponse({'error':'Forbidden'},status=403)
+        name=payload(request).get('name')
+        if not isinstance(name,str) or not name.strip() or len(name.strip())>120:return JsonResponse({'error':'Invalid category'},status=400)
+        Category.objects.get_or_create(name=name.strip())
+    return JsonResponse({'categories':list(Category.objects.filter(active=True).order_by('name').values('id','name'))})

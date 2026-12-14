@@ -18,6 +18,10 @@ class SLAPolicy(models.Model):
     priority=models.CharField(max_length=12,unique=True,choices=[(p,p.title()) for p in ('low','normal','high','critical')])
     hours=models.PositiveIntegerField(validators=[MinValueValidator(1),MaxValueValidator(8760)])
     def __str__(self): return self.priority
+class Category(models.Model):
+    name=models.CharField(max_length=120,unique=True)
+    active=models.BooleanField(default=True)
+    def __str__(self):return self.name
 class Ticket(models.Model):
     class Status(models.TextChoices):
         OPEN='open','Open'
@@ -27,6 +31,7 @@ class Ticket(models.Model):
         RESOLVED='resolved','Resolved'
         CLOSED='closed','Closed'
     id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    category=models.ForeignKey(Category,on_delete=models.PROTECT,null=True,blank=True)
     title=models.CharField(max_length=150)
     description=models.TextField()
     department=models.ForeignKey(Department,on_delete=models.PROTECT)

@@ -111,3 +111,17 @@ class ScopeTests(TestCase):
         good=b'employee_id,name,department,team,role\n100,Test,Nursing,,employee\n'
         self.assertEqual(self.client.post(url,{'file':SimpleUploadedFile('employees.csv',good)}).status_code,201)
         self.assertFalse(get_user_model().objects.get(username='100').is_active)
+
+    def test_employee_login_and_activation(self):
+        import json
+        dept=Department.objects.create(name='IT')
+        admin=get_user_model().objects.create_user(username='admin09')
+        user=get_user_model().objects.create_user(username='employee09',password='local-test-password',is_active=False)
+        Profile.objects.create(user=admin,department=dept,role='admin')
+        Profile.objects.create(user=user,department=dept)
+        self.assertEqual(self.client.get('/login/').status_code,200)
+        self.client.force_login(admin)
+        self.assertEqual(self.client.post('/api/admin/employees/employee09/edit/',json.dumps({'active':True}),content_type='application/json').status_code,200)
+        self.client.logout()
+        self.assertEqual(self.client.post('/login/',{'username':'employee09','password':'local-test-password'}).status_code,302)
+        self.assertEqual(self.client.get('/').status_code,200)

@@ -94,3 +94,20 @@ def logo(request):
     response=HttpResponse(bytes(obj.logo),content_type='image/png')
     response['X-Content-Type-Options']='nosniff'
     return response
+
+@require_http_methods(['POST'])
+@transaction.atomic
+def edit_employee(request,eid):
+    if not authorized(request):return error('Forbidden',403)
+    p=Profile.objects.select_for_update().select_related('user').filter(user__username=eid).first()
+    if not p:return error('Not found',404)
+    if p.user.is_superuser or p.role in ('admin','cio'):return error('Privileged accounts require Django administration',403)
+    d=payload(request)
+    if set(d)-{'name','active'}:return error('Unsupported field')
+    if 'name' in d and (not isinstance(d['name'],str) or not d['name'].strip() or len(d['name'].strip())>150):return error('Invalid name')
+    if 'active' in d and type(d['active']) is not bool:return error('Invalid activation flag')
+    if d.get('active') and not p.user.has_usable_password():return error('Set a password through Django administration first')
+    if 'name' in d:p.user.first_name=d['name'].strip()
+    if 'active' in d:p.user.is_active=d['active']
+    p.user.save(update_fields=['first_name','is_active'])
+    return JsonResponse({'active':p.user.is_active,'name':p.user.first_name})
