@@ -296,3 +296,30 @@ class ScopeTests(TestCase):
         from django.test import override_settings
         with override_settings(DEBUG=True):
             with self.assertRaises(CommandError):call_command('check_production')
+
+    def test_lifecycle_notifications_and_feedback_reset(self):
+        import json
+        from .models import ITTeam,Notification
+        dept=Department.objects.create(name='Ward21')
+        team=ITTeam.objects.create(name='Helpdesk21')
+        u=get_user_model().objects.create_user(username='employee21')
+        agent=get_user_model().objects.create_user(username='agent21')
+        Profile.objects.create(user=u,department=dept)
+        Profile.objects.create(user=agent,department=dept,team=team,role='agent')
+        t=Ticket.objects.create(title='Lifecycle',description='Test',department=dept,team=team,creator=u)
+        url='/api/tickets/'+str(t.pk)+'/'
+        self.client.force_login(agent)
+        def post(**d):return self.client.post(url,json.dumps(d),content_type='application/json')
+        self.assertEqual(post(status='open').status_code,200)
+        self.assertEqual(Notification.objects.filter(ticket=t).count(),0)
+        self.assertEqual(post(status='resolved',resolution_reason='Restored').status_code,200)
+        t.refresh_from_db()
+        self.assertIsNotNone(t.first_response_at)
+        self.client.force_login(u)
+        self.assertEqual(post(rating=5).status_code,200)
+        self.client.force_login(agent)
+        self.assertEqual(post(status='progress').status_code,200)
+        t.refresh_from_db()
+        self.assertIsNone(t.rating)
+        self.assertIsNone(t.resolved_at)
+        self.assertEqual(t.resolution_reason,'')

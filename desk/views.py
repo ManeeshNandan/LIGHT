@@ -92,6 +92,7 @@ def detail(request,pk):
             if p.role not in ('admin','manager'):return JsonResponse({'error':'Forbidden'},status=403)
             assignee=d['assignee']
             if assignee is not None and (type(assignee) is not int or not Profile.objects.filter(user_id=assignee,team=target,role__in=['agent','manager'],user__is_active=True).exists()):return JsonResponse({'error':'Invalid technician'},status=400)
+        changed=status!=t.status or target!=t.team or assignee!=t.assignee_id
         if target!=t.team:
             Transfer.objects.create(ticket=t,actor=request.user,previous=t.team,current=target)
         if assignee!=t.assignee_id:
@@ -107,18 +108,22 @@ def detail(request,pk):
             t.status=status
             if status in ('resolved','closed'):
                 t.resolved_at=t.resolved_at or timezone.now()
-            else:t.resolved_at=None
+            else:
+                t.resolved_at=None
+                t.rating=None
             if status in ('resolved','closed'):
                 t.resolution_reason=reason.strip()
                 Reply.objects.create(ticket=t,author=request.user,body='Resolution / closure: '+t.resolution_reason,internal=False)
+                if t.first_response_at is None:
+                    t.first_response_at=timezone.now();t.save(update_fields=['first_response_at'])
             else:t.resolution_reason=''
-            t.save(update_fields=['status','resolved_at','resolution_reason'])
+            t.save(update_fields=['status','resolved_at','resolution_reason','rating'])
         if body.strip():
             if manage and not internal and t.first_response_at is None:
                 t.first_response_at=timezone.now();t.save(update_fields=['first_response_at'])
             Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
             notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
-        if 'status' in d or 'team' in d or 'assignee' in d:notify(t,request.user,'Ticket updated')
+        if changed:notify(t,request.user,'Ticket updated')
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
