@@ -481,3 +481,16 @@ class ConcurrentTicketTests(TransactionTestCase):
             if role=='admin':
                 self.assertEqual(response.json()['database'],'reachable')
                 self.assertEqual(set(response.json()['outbox']),{'queued','sent','failed','cancelled'})
+
+    def test_operational_dashboard_permissions_and_cache(self):
+        dept=Department.objects.create(name='RC operations')
+        self.assertEqual(self.client.get('/operations/').status_code,403)
+        for role in ('employee','agent','manager','cio','admin'):
+            u=get_user_model().objects.create_user(username='rc-health-'+role)
+            Profile.objects.create(user=u,department=dept,role=role)
+            self.client.force_login(u)
+            response=self.client.get('/operations/')
+            self.assertEqual(response.status_code,200 if role=='admin' else 403)
+            if role=='admin':
+                self.assertContains(response,'Operational health')
+                self.assertIn('no-store',response.headers['Cache-Control'])

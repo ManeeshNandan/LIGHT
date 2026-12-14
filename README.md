@@ -49,7 +49,7 @@ Use Django admin to create departments, IT teams and user profiles, then sign in
 
 ## Release status
 
-Version 0.27 is the final pre-release candidate pending current CI and deployment acceptance, not a production-certified release. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+Version 1.0.0-rc.1 is the first 1.0 release candidate. Current-commit CI and environment-specific acceptance are required before a stable production rollout. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
 
 Administrators can add blocked status transitions in Django admin. By default existing transitions remain allowed. Related ticket links are visible only when both tickets are within the viewer's scope; creation requires IT staff access to both tickets.
 
@@ -63,3 +63,6 @@ The [PostgreSQL CI run](https://github.com/ManeeshNandan/LIGHT/actions/runs/4933
 
 ### Verified v0.26 qualification
 All five workflows passed on commit `da49a5b99ff056da6698f57e5ae935891619bae3`: database tests, dependency audit, browser lifecycle, PostgreSQL recovery and Pages deployment. PostgreSQL ran 25 tests. The 10,000-ticket benchmark measured 0.651 s insertion and 125.8, 101.2, 99.3 ms dashboard requests (28 queries each). These are independent synthetic CI runs, not a controlled speed comparison. [CI results](https://github.com/ManeeshNandan/LIGHT/actions/runs/49338766183) · [Desktop/mobile screenshot artifact](https://github.com/ManeeshNandan/LIGHT/actions/runs/49338766248/artifacts/16779924954).
+
+### v0.27 qualification
+All five workflows passed for `69fdf722398c93e46fd03e3f1c92b638660aa70b`. PostgreSQL: 26 tests passed; SQLite: 25 passed, one PostgreSQL-only concurrency test skipped. PostgreSQL recovery, browser lifecycle, dependency audit and deployment succeeded. The 10,000-ticket synthetic benchmark recorded insertion in 0.601 s and dashboard requests in 120.7, 99.0 and 102.0 ms (28 queries each). [Database CI](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339110215) · [Browser artifacts](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339110362) · [Recovery](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339110206).

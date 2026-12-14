@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0-rc.1 — Release candidate
+- Add a human-readable administrator operational health page with aggregate email states and escalation counts.
+- Record v0.27 qualification and maintain explicit production acceptance gates.
+- No new ITSM modules; preserve ticketing workflow and demo.
+
 ## 0.27 — Final pre-release candidate
 - Record verified recovery and database qualification results.
 - Add authenticated admin-only operational health summary and permission tests.

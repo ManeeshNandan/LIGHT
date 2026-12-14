@@ -29,7 +29,12 @@
 Do not represent a passed CI workflow as production certification.
 
 ## v0.27 gates
-- [ ] Verify current CI on exact candidate commit
-- [ ] Review operational health endpoint permissions
+- [x] Verify v0.27 CI on exact candidate commit
+- [x] Operational health endpoint permission regression tests passed on v0.27
 - [ ] Physical mobile acceptance and screenshot review
 - [ ] Approve version tag and release
+
+## 1.0.0-rc.1
+- [ ] Verify all workflows on RC commit
+- [ ] Verify new operational dashboard and no-cache behavior
+- [ ] Approve stable release after acceptance

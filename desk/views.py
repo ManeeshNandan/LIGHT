@@ -325,6 +325,9 @@ def link_ticket(request,pk):
             t.revision+=1;t.save(update_fields=['revision'])
     return JsonResponse({'linked':True,'created':created})
 
+from django.views.decorators.cache import never_cache
+
+@never_cache
 @require_http_methods(['GET'])
 def operational_health(request):
     p=profile(request)
@@ -337,3 +340,15 @@ def operational_health(request):
         cursor.fetchone()
     counts=dict(EmailOutbox.objects.values_list('state').annotate(n=Count('pk')))
     return JsonResponse({'database':'reachable','email_enabled':settings.LIGHT_EMAIL_ENABLED,'outbox':{state:counts.get(state,0) for state in ('queued','sent','failed','cancelled')},'escalated_active':Ticket.objects.exclude(status__in=['resolved','closed']).filter(escalated_at__isnull=False).count()})
+
+@never_cache
+@require_http_methods(['GET'])
+def operational_health_page(request):
+    p=profile(request)
+    if not p or p.role!='admin':return HttpResponse('Forbidden',status=403)
+    from django.shortcuts import render
+    from django.db.models import Count
+    from django.conf import settings
+    from .models import Branding
+    counts=dict(EmailOutbox.objects.values_list('state').annotate(n=Count('pk')))
+    return render(request,'desk/health.html',{'profile':p,'brand':Branding.objects.filter(pk=1).first(),'outbox':{state:counts.get(state,0) for state in ('queued','sent','failed','cancelled')},'email_enabled':settings.LIGHT_EMAIL_ENABLED,'escalated_active':Ticket.objects.exclude(status__in=['resolved','closed']).filter(escalated_at__isnull=False).count()})
