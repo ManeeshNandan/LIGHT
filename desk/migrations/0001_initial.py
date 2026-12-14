@@ -43,7 +43,7 @@ class Migration(migrations.Migration):
             ("team", models.ForeignKey(to="desk.itteam",on_delete=models.PROTECT,null=True,blank=True,related_name='tickets')),
             ("assignee", models.ForeignKey(to=settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='assigned_tickets')),
             ("creator", models.ForeignKey(to=settings.AUTH_USER_MODEL,on_delete=models.PROTECT)),
-            ("status", models.CharField(max_length=12,choices=[('open','Open'),('assigned','Assigned'),('progress','In progress'),('waiting','Waiting'),('resolved','Resolved'),('closed','Closed')],default=Status.OPEN)),
+            ("status", models.CharField(max_length=12,choices=[('open','Open'),('assigned','Assigned'),('progress','In progress'),('waiting','Waiting'),('resolved','Resolved'),('closed','Closed')],default='open')),
             ("priority", models.CharField(max_length=12,choices=[(x,x.title()) for x in ['low','normal','high','critical']],default='normal')),
             ("created", models.DateTimeField(auto_now_add=True)),
             ("first_response_at", models.DateTimeField(null=True,blank=True)),

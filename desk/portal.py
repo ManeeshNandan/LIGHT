@@ -2,6 +2,9 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
+from django.db.models.functions import TruncDate
+from django.utils import timezone
+from datetime import timedelta
 from django.utils.dateparse import parse_date
 from django.http import HttpResponseForbidden, HttpResponse
 from django.views.decorators.http import require_http_methods
@@ -53,12 +56,20 @@ def workspace(request):
     stats=q.aggregate(total=Count('pk'),active=Count('pk',filter=~Q(status__in=['resolved','closed'])),resolved=Count('pk',filter=Q(status__in=['resolved','closed'])),unassigned=Count('pk',filter=Q(assignee__isnull=True)&~Q(status__in=['resolved','closed'])))
     teams=list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name')) if p.role in ('manager','cio','admin') else []
     members=list(q.values('assignee__username').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('assignee__username')) if p.role in ('manager','cio','admin') else []
+    status_counts=dict(q.values_list('status').annotate(n=Count('pk')))
+    priority_counts=dict(q.values_list('priority').annotate(n=Count('pk')))
+    today=timezone.localdate()
+    dates=[today-timedelta(days=i) for i in range(6,-1,-1)]
+    daily=dict(q.filter(created__date__gte=dates[0],created__date__lte=today).annotate(day=TruncDate('created')).values_list('day').annotate(n=Count('pk')))
+    grouping=members if p.role=='manager' else list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name'))
+    key='assignee__username' if p.role=='manager' else 'team__name'
+    chart_data={'status':[[label,status_counts.get(value,0)] for value,label in Ticket.Status.choices],'priority':[[value.title(),priority_counts.get(value,0)] for value in ('low','normal','high','critical')],'trend':[[day.strftime('%a'),daily.get(day,0)] for day in dates],'groupTitle':'Technician workload' if p.role=='manager' else 'IT team workload','groups':[[row[key] or 'Unassigned',row['resolved'],row['total']-row['resolved']] for row in grouping]}
     term=request.GET.get('q','')[:150];status=request.GET.get('status','')
     if term:q=q.filter(Q(title__icontains=term)|Q(department__name__icontains=term))
     if status in Ticket.Status.values:q=q.filter(status=status)
     page=Paginator(q.select_related('department','team','category','assignee').order_by('-created','pk'),25).get_page(request.GET.get('page'))
     params=request.GET.copy();params.pop('page',None)
-    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
+    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
 @never_cache
 @login_required(login_url='/login/')
 def ticket_page(request,pk):
