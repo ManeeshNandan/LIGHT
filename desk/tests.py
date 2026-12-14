@@ -265,3 +265,27 @@ class ScopeTests(TestCase):
         self.assertEqual([m['id'] for m in matches],[str(t.pk)])
         self.assertContains(self.client.get('/'),'Printer failure')
         self.assertNotContains(self.client.get('/tickets/'+str(t.pk)+'/'),'Checking issue')
+
+    def test_bulk_scope_and_atomicity(self):
+        import json
+        from .models import ITTeam,Audit,Notification
+        dept=Department.objects.create(name='Ward19')
+        team=ITTeam.objects.create(name='Infra19')
+        other=ITTeam.objects.create(name='Other19')
+        m=get_user_model().objects.create_user(username='manager19')
+        cio=get_user_model().objects.create_user(username='cio19')
+        Profile.objects.create(user=m,department=dept,team=team,role='manager')
+        Profile.objects.create(user=cio,department=dept,role='cio')
+        a=Ticket.objects.create(title='A',description='Test',department=dept,team=team,creator=m)
+        b=Ticket.objects.create(title='B',description='Test',department=dept,team=other,creator=m)
+        self.client.force_login(m)
+        def post(ids,**d):return self.client.post('/api/tickets/bulk/',json.dumps({'ids':ids,**d}),content_type='application/json')
+        self.assertEqual(post([str(a.pk),str(b.pk)],action='status',status='progress').status_code,404)
+        a.refresh_from_db();self.assertEqual(a.status,'open')
+        self.assertEqual(post([str(a.pk)],action='status',status='progress').status_code,200)
+        self.assertEqual(Audit.objects.filter(ticket=a).count(),1)
+        self.assertEqual(post([str(a.pk)],action='escalate',reason='Urgent operational issue').status_code,200)
+        self.assertEqual(Notification.objects.filter(recipient=cio,ticket=a,message='Manager escalated ticket').count(),1)
+        self.assertEqual(post([str(a.pk)],action='escalate',reason='Repeat').json()['changed'],0)
+        self.client.force_login(cio)
+        self.assertEqual(post([str(a.pk)],action='status',status='waiting').status_code,403)

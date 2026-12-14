@@ -233,3 +233,53 @@ def similar_tickets(request):
     if len(term)<4:return JsonResponse({'matches':[]})
     q=scope(p).exclude(status__in=['resolved','closed']).filter(title__iexact=term)
     return JsonResponse({'matches':[{'id':str(t.pk),'reference':t.reference,'title':t.title,'status':t.get_status_display()} for t in q.order_by('-created')[:5]]})
+
+@require_http_methods(['POST'])
+@transaction.atomic
+def bulk_tickets(request):
+    import uuid
+    p=profile(request)
+    if not p or p.role not in ('manager','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    d=payload(request)
+    ids=d.get('ids')
+    action=d.get('action')
+    if not isinstance(ids,list) or not 1<=len(ids)<=25 or not all(isinstance(i,str) for i in ids):return JsonResponse({'error':'Select 1–25 tickets'},status=400)
+    try:keys=set(uuid.UUID(i) for i in ids)
+    except ValueError:return JsonResponse({'error':'Invalid ticket reference'},status=400)
+    rows=list(scope(p).select_for_update().filter(pk__in=keys).order_by('pk'))
+    if len(rows)!=len(keys):return JsonResponse({'error':'One or more tickets are unavailable'},status=404)
+    if any(t.status in ('resolved','closed') for t in rows):return JsonResponse({'error':'Only active tickets can be changed in bulk'},status=400)
+    if action=='assign':
+        uid=d.get('assignee')
+        if uid is not None and (type(uid) is not int or any(not t.team_id or not Profile.objects.filter(user_id=uid,team_id=t.team_id,role__in=['agent','manager'],user__is_active=True).exists() for t in rows)):return JsonResponse({'error':'Technician must belong to every selected IT team'},status=400)
+        if 'assignee' not in d:return JsonResponse({'error':'Select technician'},status=400)
+    elif action=='status':
+        status=d.get('status')
+        if status not in ('open','assigned','progress','waiting'):return JsonResponse({'error':'Invalid bulk status'},status=400)
+    elif action=='escalate':
+        reason=d.get('reason')
+        if not isinstance(reason,str) or not reason.strip() or len(reason)>1000:return JsonResponse({'error':'Escalation reason required (max 1000 characters)'},status=400)
+    else:return JsonResponse({'error':'Invalid action'},status=400)
+    changed=0
+    for t in rows:
+        if action=='assign':
+            if t.assignee_id==uid:continue
+            Assignment.objects.create(ticket=t,actor=request.user,previous_id=t.assignee_id,current_id=uid)
+            t.assignee_id=uid;t.save(update_fields=['assignee'])
+            notify(t,request.user,'Ticket assignment updated')
+        elif action=='status':
+            if t.status==status:continue
+            Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
+            t.status=status;t.save(update_fields=['status'])
+            notify(t,request.user,'Ticket status updated')
+        else:
+            if t.escalated_at:continue
+            t.escalated_at=timezone.now();t.save(update_fields=['escalated_at'])
+            Reply.objects.create(ticket=t,author=request.user,body='Manual escalation: '+reason.strip(),internal=True)
+            recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['cio','admin'])|Q(role='manager',team_id=t.team_id)).exclude(user=request.user)
+            from django.conf import settings
+            for member in recipients:
+                n=Notification.objects.create(recipient=member.user,ticket=t,message='Manager escalated ticket')
+                if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+        changed+=1
+    return JsonResponse({'changed':changed,'selected':len(rows)})
