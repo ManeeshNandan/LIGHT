@@ -1,0 +1,12 @@
+[Unit]
+Description=LIGHT scheduled ticket jobs
+After=network.target
+
+[Service]
+Type=oneshot
+User=light
+Group=light
+WorkingDirectory=/opt/light
+EnvironmentFile=/etc/light/light.env
+ExecStart=/opt/light/.venv/bin/python manage.py process_ticket_jobs
+NoNewPrivileges=true

@@ -39,3 +39,11 @@ jobs:
       - run: python manage.py makemigrations --check --dry-run
       - run: python manage.py migrate --noinput
       - run: python manage.py test
+      - name: Synthetic dashboard benchmark
+        if: matrix.database == 'postgres'
+        run: python manage.py benchmark_light --rows 10000 --runs 3 --confirm-disposable-db > benchmark.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.database == 'postgres' && success()
+        with:
+          name: postgres-benchmark
+          path: benchmark.json

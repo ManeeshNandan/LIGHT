@@ -404,3 +404,35 @@ class ScopeTests(TestCase):
         self.assertEqual(self.client.get('/api/tickets/'+str(a.pk)+'/').json()['related_tickets'],[])
         self.assertNotContains(self.client.get('/tickets/'+str(a.pk)+'/'),'Private linked issue')
         self.assertEqual(post('/api/tickets/'+str(a.pk)+'/link/',{'reference':b.reference}).status_code,403)
+
+
+from django.test import TransactionTestCase, skipUnlessDBFeature
+class ConcurrentTicketTests(TransactionTestCase):
+    @skipUnlessDBFeature('has_select_for_update')
+    def test_two_writers_same_revision(self):
+        from concurrent.futures import ThreadPoolExecutor
+        from threading import Barrier
+        from django.db import close_old_connections,connections
+        from django.test import Client
+        from .models import ITTeam
+        import json
+        dept=Department.objects.create(name='Concurrency24')
+        team=ITTeam.objects.create(name='Infra24')
+        users=[get_user_model().objects.create_user(username='writer24-'+str(i)) for i in range(2)]
+        for u in users:Profile.objects.create(user=u,department=dept,team=team,role='agent')
+        t=Ticket.objects.create(title='Concurrent issue',description='Synthetic',department=dept,team=team,creator=users[0])
+        gate=Barrier(2)
+        def writer(uid):
+            close_old_connections()
+            try:
+                c=Client()
+                c.force_login(get_user_model().objects.get(pk=uid))
+                gate.wait(timeout=15)
+                return c.post('/api/tickets/'+str(t.pk)+'/',json.dumps({'revision':0,'reply':'Concurrent response'}),content_type='application/json').status_code
+            finally:connections.close_all()
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results=list(pool.map(writer,[u.pk for u in users]))
+        self.assertEqual(sorted(results),[200,409])
+        t.refresh_from_db()
+        self.assertEqual(t.revision,1)
+        self.assertEqual(t.replies.count(),1)

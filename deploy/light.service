@@ -1,0 +1,16 @@
+[Unit]
+Description=LIGHT Django web service
+After=network.target
+
+[Service]
+User=light
+Group=light
+WorkingDirectory=/opt/light
+EnvironmentFile=/etc/light/light.env
+ExecStart=/opt/light/.venv/bin/gunicorn --workers 3 --bind 127.0.0.1:8000 light.wsgi:application
+Restart=on-failure
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

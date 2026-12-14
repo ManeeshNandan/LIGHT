@@ -23,3 +23,6 @@ Install gunicorn and redis in the deployment environment, configure the environm
 
 ## Concurrent updates
 The Django ticket detail form submits a revision token. A stale edit is rejected with HTTP 409; reload the ticket before applying changes. Legacy API clients may omit the token, but should send the revision returned by the ticket API. Bulk changes increment the same revision. Email tests mock SMTP acceptance and failures; validate the real corporate SMTP server separately.
+
+## Qualification benchmark
+On a disposable development database only, run `python manage.py benchmark_light --rows 10000 --runs 5 --confirm-disposable-db`. Synthetic records are rolled back. The command reports insertion time, dashboard request times and query counts. It does not simulate simultaneous users or prove production capacity. Example service units are in `deploy/`.

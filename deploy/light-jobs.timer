@@ -1,0 +1,8 @@
+[Unit]
+Description=Run LIGHT ticket jobs every minute
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+Unit=light-jobs.service
+[Install]
+WantedBy=timers.target
