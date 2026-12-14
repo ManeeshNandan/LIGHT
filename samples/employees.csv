@@ -1,0 +1,3 @@
+employee_id,name,department,team,role
+1001,Sample Employee,Nursing,,employee
+9001,Sample Technician,IT,Infrastructure,agent

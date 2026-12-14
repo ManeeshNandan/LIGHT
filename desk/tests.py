@@ -97,3 +97,17 @@ class ScopeTests(TestCase):
         self.client.force_login(manager)
         self.assertEqual(self.client.get(url).status_code,200)
         self.assertIn(b"'=1+1",self.client.get('/api/reports/tickets.csv').content)
+
+    def test_admin_directory_import_is_atomic(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        dept=Department.objects.create(name='IT')
+        u=get_user_model().objects.create_user(username='admin')
+        Profile.objects.create(user=u,department=dept,role='admin')
+        self.client.force_login(u)
+        url='/api/admin/employees/import/'
+        data=b'employee_id,name,department,team,role\n100,Test,Nursing,,employee\n100,Duplicate,Nursing,,employee\n'
+        self.assertEqual(self.client.post(url,{'file':SimpleUploadedFile('employees.csv',data)}).status_code,400)
+        self.assertFalse(get_user_model().objects.filter(username='100').exists())
+        good=b'employee_id,name,department,team,role\n100,Test,Nursing,,employee\n'
+        self.assertEqual(self.client.post(url,{'file':SimpleUploadedFile('employees.csv',good)}).status_code,201)
+        self.assertFalse(get_user_model().objects.get(username='100').is_active)

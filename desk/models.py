@@ -80,3 +80,12 @@ class Attachment(models.Model):
     content=models.BinaryField(editable=False)
     size=models.PositiveIntegerField()
     created=models.DateTimeField(auto_now_add=True)
+
+class Branding(models.Model):
+    id=models.PositiveSmallIntegerField(primary_key=True,default=1,editable=False)
+    company_name=models.CharField(max_length=80,default='LIGHT')
+    primary=models.CharField(max_length=7,default='#6366F1')
+    secondary=models.CharField(max_length=7,default='#111827')
+    accent=models.CharField(max_length=7,default='#2DD4BF')
+    logo=models.BinaryField(null=True,blank=True,editable=False)
+    def __str__(self):return self.company_name
