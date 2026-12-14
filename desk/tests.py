@@ -467,3 +467,17 @@ class ConcurrentTicketTests(TransactionTestCase):
         radar=dict(response.context['chart_data']['radar'])
         self.assertEqual(radar['Not overdue'],25)
         self.assertEqual(response.context['chart_data']['aging'][0][1],4)
+
+    def test_operational_health_admin_only(self):
+        dept=Department.objects.create(name='Health27')
+        url='/api/admin/health/'
+        self.assertEqual(self.client.get(url).status_code,403)
+        for role in ('employee','agent','manager','cio','admin'):
+            u=get_user_model().objects.create_user(username='health27-'+role)
+            Profile.objects.create(user=u,department=dept,role=role)
+            self.client.force_login(u)
+            response=self.client.get(url)
+            self.assertEqual(response.status_code,200 if role=='admin' else 403)
+            if role=='admin':
+                self.assertEqual(response.json()['database'],'reachable')
+                self.assertEqual(set(response.json()['outbox']),{'queued','sent','failed','cancelled'})

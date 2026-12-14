@@ -49,7 +49,7 @@ Use Django admin to create departments, IT teams and user profiles, then sign in
 
 ## Release status
 
-Version 0.26 is a release candidate, not a production-certified release. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+Version 0.27 is the final pre-release candidate pending current CI and deployment acceptance, not a production-certified release. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
 
 Administrators can add blocked status transitions in Django admin. By default existing transitions remain allowed. Related ticket links are visible only when both tickets are within the viewer's scope; creation requires IT staff access to both tickets.
 
@@ -60,3 +60,6 @@ PostgreSQL CI includes a two-writer conflict test and a synthetic 10,000-ticket 
 
 ### Measured benchmark (v0.25)
 The [PostgreSQL CI run](https://github.com/ManeeshNandan/LIGHT/actions/runs/49337366333) recorded 10,000 synthetic inserts in 0.82 seconds and three dashboard requests in 0.1569, 0.1439 and 0.1281 seconds (28 SQL queries per request). These are single-runner synthetic measurements, not a production capacity guarantee. v0.26 addresses SQLite duration arithmetic and mismatched PostgreSQL restore client versions.
+
+### Verified v0.26 qualification
+All five workflows passed on commit `da49a5b99ff056da6698f57e5ae935891619bae3`: database tests, dependency audit, browser lifecycle, PostgreSQL recovery and Pages deployment. PostgreSQL ran 25 tests. The 10,000-ticket benchmark measured 0.651 s insertion and 125.8, 101.2, 99.3 ms dashboard requests (28 queries each). These are independent synthetic CI runs, not a controlled speed comparison. [CI results](https://github.com/ManeeshNandan/LIGHT/actions/runs/49338766183) · [Desktop/mobile screenshot artifact](https://github.com/ManeeshNandan/LIGHT/actions/runs/49338766248/artifacts/16779924954).

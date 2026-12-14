@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.27 — Final pre-release candidate
+- Record verified recovery and database qualification results.
+- Add authenticated admin-only operational health summary and permission tests.
+- Publish links to verified CI screenshot artifacts and release acceptance criteria.
+
 ## 0.26 — Release candidate
 - Fix SQLite-incompatible SLA duration multiplication while preserving PostgreSQL aggregation.
 - Align PostgreSQL recovery client and server versions.

@@ -8,10 +8,10 @@
 - [x] Dependency audit
 - [x] GitHub Pages deployment
 
-## v0.26 gates
-- [ ] Database CI and aging/SLA aggregation regression checks
+## Verified on v0.26
+- [x] Database CI and aging/SLA aggregation regression checks
 - [x] Account throttle regression test (v0.25 PostgreSQL CI)
-- [ ] Synthetic PostgreSQL backup and restore
+- [x] Synthetic PostgreSQL backup and restore
 - [x] Browser tests and dependency audit (v0.25)
 - [x] Inspect v0.25 benchmark measurements (128.1–156.9 ms, 28 queries)
 - [ ] Compare against v0.24 timing baseline (not yet extracted)
@@ -27,3 +27,9 @@
 - [ ] VAPT and sign-off
 
 Do not represent a passed CI workflow as production certification.
+
+## v0.27 gates
+- [ ] Verify current CI on exact candidate commit
+- [ ] Review operational health endpoint permissions
+- [ ] Physical mobile acceptance and screenshot review
+- [ ] Approve version tag and release
