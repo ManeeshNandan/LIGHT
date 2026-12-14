@@ -182,3 +182,21 @@ class ScopeTests(TestCase):
         self.assertEqual(self.client.post('/notifications/',{'id':blocked.pk}).status_code,404)
         self.assertEqual(self.client.post('/notifications/',{'id':n.pk}).status_code,302)
         n.refresh_from_db();self.assertTrue(n.read)
+
+    def test_dashboard_charts_scope_and_sla(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        dept=Department.objects.create(name='Charts14')
+        hidden=Department.objects.create(name='Hidden14')
+        user=get_user_model().objects.create_user(username='chartuser14')
+        Profile.objects.create(user=user,department=dept)
+        t=Ticket.objects.create(title='Measured',description='Test',department=dept,creator=user,status='resolved',sla_hours=2)
+        Ticket.objects.filter(pk=t.pk).update(created=timezone.now()-timedelta(hours=1),resolved_at=timezone.now())
+        Ticket.objects.create(title='Hidden',description='Test',department=hidden,creator=user)
+        self.client.force_login(user)
+        response=self.client.get('/')
+        self.assertEqual(response.status_code,200)
+        data=response.context['chart_data']
+        self.assertEqual(data['sla'],[1,1])
+        self.assertEqual(sum(v for k,v in data['status']),1)
+        self.assertEqual(len(data['heat']),28)

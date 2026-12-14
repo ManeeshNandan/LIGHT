@@ -64,6 +64,16 @@ def workspace(request):
     grouping=members if p.role=='manager' else list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name'))
     key='assignee__username' if p.role=='manager' else 'team__name'
     chart_data={'status':[[label,status_counts.get(value,0)] for value,label in Ticket.Status.choices],'priority':[[value.title(),priority_counts.get(value,0)] for value in ('low','normal','high','critical')],'trend':[[day.strftime('%a'),daily.get(day,0)] for day in dates],'groupTitle':'Technician workload' if p.role=='manager' else 'IT team workload','groups':[[row[key] or 'Unassigned',row['resolved'],row['total']-row['resolved']] for row in grouping]}
+    heat_dates=[today-timedelta(days=i) for i in range(27,-1,-1)]
+    heat_counts=dict(q.filter(created__date__gte=heat_dates[0],created__date__lte=today).annotate(day=TruncDate('created')).values_list('day').annotate(n=Count('pk')))
+    measured=q.filter(status__in=['resolved','closed'],resolved_at__isnull=False).values_list('created','resolved_at','sla_hours','priority')
+    from .views import DEFAULT_SLA
+    met=total_measured=0
+    for created,resolved,hours,priority in measured.iterator():
+        total_measured+=1
+        met+=int(resolved-created<=timedelta(hours=hours or DEFAULT_SLA[priority]))
+    chart_data['sla']=[met,total_measured]
+    chart_data['heat']=[[day.isoformat(),heat_counts.get(day,0)] for day in heat_dates]
     term=request.GET.get('q','')[:150];status=request.GET.get('status','')
     if term:q=q.filter(Q(title__icontains=term)|Q(department__name__icontains=term))
     if status in Ticket.Status.values:q=q.filter(status=status)
