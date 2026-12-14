@@ -3,20 +3,22 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,Department
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
 def scope(p):
     q=Ticket.objects.all()
-    return q if p.role == 'admin' else q.filter(Q(department=p.department)|Q(destination=p.department))
+    if p.role in ('admin','cio'): return q
+    if p.role in ('agent','manager'): return q.filter(team_id=p.team_id) if p.team_id else q.none()
+    return q.filter(department=p.department)
 def payload(request):
     try:
         d=json.loads(request.body)
         return d if isinstance(d,dict) else {}
     except (ValueError,UnicodeError): return {}
 def record(t):
-    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'destination':t.destination.name if t.destination_id else None}
+    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
@@ -27,11 +29,12 @@ def tickets(request):
     title=d.get('title'); body=d.get('description'); priority=d.get('priority','normal')
     if not isinstance(title,str) or not title.strip() or len(title)>150 or not isinstance(body,str) or not body.strip() or len(body)>10000 or priority not in ['low','normal','high','critical']:
         return JsonResponse({'error':'Invalid ticket'},status=400)
-    dest=d.get('destination')
+    if p.role=='cio':return JsonResponse({'error':'Read only'},status=403)
+    dest=d.get('team')
     if not isinstance(dest,int) or isinstance(dest,bool):return JsonResponse({'error':'Destination required'},status=400)
-    target=Department.objects.filter(pk=dest).first()
+    target=ITTeam.objects.filter(pk=dest,active=True).first()
     if not target:return JsonResponse({'error':'Invalid destination'},status=400)
-    t=Ticket.objects.create(title=title.strip(),description=body,priority=priority,department=p.department,destination=target,creator=request.user)
+    t=Ticket.objects.create(title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user)
     return JsonResponse(record(t),status=201)
 @require_http_methods(['GET','POST'])
 @transaction.atomic
@@ -41,12 +44,41 @@ def detail(request,pk):
     t=scope(p).select_for_update().filter(pk=pk).first()
     if not t:return JsonResponse({'error':'Not found'},status=404)
     if request.method=='POST':
+        if p.role=='cio':return JsonResponse({'error':'Read only'},status=403)
         d=payload(request); body=d.get('reply',''); status=d.get('status',t.status)
         if not isinstance(body,str) or len(body)>10000 or status not in Ticket.Status.values:
             return JsonResponse({'error':'Invalid update'},status=400)
-        if status!=t.status and not (p.role=='admin' or (p.role=='agent' and t.destination_id==p.department_id)):return JsonResponse({'error':'Forbidden'},status=403)
+        manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and t.team_id==p.team_id)
+        if (status!=t.status or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        target=t.team
+        if 'team' in d:
+            if type(d['team']) is not int:return JsonResponse({'error':'Invalid team'},status=400)
+            target=ITTeam.objects.filter(pk=d['team'],active=True).first()
+            if not target:return JsonResponse({'error':'Invalid team'},status=400)
+        assignee=t.assignee_id if target==t.team else None
+        if 'assignee' in d:
+            if p.role not in ('admin','manager'):return JsonResponse({'error':'Forbidden'},status=403)
+            assignee=d['assignee']
+            if assignee is not None and (type(assignee) is not int or not Profile.objects.filter(user_id=assignee,team=target,role__in=['agent','manager'],user__is_active=True).exists()):return JsonResponse({'error':'Invalid technician'},status=400)
+        if target!=t.team:
+            Transfer.objects.create(ticket=t,actor=request.user,previous=t.team,current=target)
+        if manage:
+            t.team=target;t.assignee_id=assignee;t.save(update_fields=['team','assignee'])
         if status!=t.status:
             Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
             t.status=status;t.save(update_fields=['status'])
         if body.strip():Reply.objects.create(ticket=t,author=request.user,body=body)
     return JsonResponse({**record(t),'replies':list(t.replies.order_by('created').values('author__username','body','created'))})
+
+@require_http_methods(['GET'])
+def teams(request):
+    p=profile(request)
+    if not p:return JsonResponse({'error':'Authentication required'},status=403)
+    return JsonResponse({'teams':list(ITTeam.objects.filter(active=True).values('id','name'))})
+@require_http_methods(['GET'])
+def insights(request):
+    p=profile(request)
+    if not p or p.role not in ('manager','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    from django.db.models import Count
+    q=scope(p)
+    return JsonResponse({'total':q.count(),'by_status':list(q.values('status').annotate(count=Count('id'))),'by_team':list(q.values('team__name','status').annotate(count=Count('id'))),'by_assignee':list(q.values('assignee__username','status').annotate(count=Count('id')))})

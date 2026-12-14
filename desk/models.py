@@ -4,10 +4,15 @@ from django.db import models
 class Department(models.Model):
     name=models.CharField(max_length=120,unique=True)
     def __str__(self): return self.name
+class ITTeam(models.Model):
+    name=models.CharField(max_length=120,unique=True)
+    active=models.BooleanField(default=True)
+    def __str__(self): return self.name
 class Profile(models.Model):
     user=models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
     department=models.ForeignKey(Department,on_delete=models.PROTECT)
-    role=models.CharField(max_length=12,choices=[('employee','Employee'),('agent','IT Agent'),('admin','IT Admin')],default='employee')
+    team=models.ForeignKey(ITTeam,on_delete=models.PROTECT,null=True,blank=True)
+    role=models.CharField(max_length=12,choices=[('employee','Employee'),('agent','IT Agent'),('manager','IT Manager'),('cio','CIO'),('admin','IT Admin')],default='employee')
 class Ticket(models.Model):
     class Status(models.TextChoices):
         OPEN='open','Open'
@@ -20,10 +25,17 @@ class Ticket(models.Model):
     title=models.CharField(max_length=150)
     description=models.TextField()
     department=models.ForeignKey(Department,on_delete=models.PROTECT)
-    destination=models.ForeignKey(Department,on_delete=models.PROTECT,related_name='incoming_tickets',null=True,blank=True)
+    team=models.ForeignKey(ITTeam,on_delete=models.PROTECT,null=True,blank=True,related_name='tickets')
+    assignee=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.SET_NULL,null=True,blank=True,related_name='assigned_tickets')
     creator=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     status=models.CharField(max_length=12,choices=Status.choices,default=Status.OPEN)
     priority=models.CharField(max_length=12,choices=[(x,x.title()) for x in ['low','normal','high','critical']],default='normal')
+    created=models.DateTimeField(auto_now_add=True)
+class Transfer(models.Model):
+    ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='transfers')
+    actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    previous=models.ForeignKey(ITTeam,on_delete=models.PROTECT,null=True,related_name='+')
+    current=models.ForeignKey(ITTeam,on_delete=models.PROTECT,related_name='+')
     created=models.DateTimeField(auto_now_add=True)
 class Reply(models.Model):
     ticket=models.ForeignKey(Ticket,on_delete=models.CASCADE,related_name='replies')
