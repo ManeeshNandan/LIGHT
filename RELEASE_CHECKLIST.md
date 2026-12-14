@@ -35,6 +35,12 @@ Do not represent a passed CI workflow as production certification.
 - [ ] Approve version tag and release
 
 ## 1.0.0-rc.1
-- [ ] Verify all workflows on RC commit
-- [ ] Verify new operational dashboard and no-cache behavior
+- [x] Verify all workflows on RC1 commit
+- [x] Operational dashboard permission and no-cache tests passed in RC1
 - [ ] Approve stable release after acceptance
+
+## 1.0.0 release build
+- [x] RC1 five workflows successful
+- [ ] Exact 1.0 commit CI and Pages deployment successful
+- [ ] Create v1.0.0 Git tag and publish release notes after verification
+- [ ] Environment-specific production acceptance (see above)

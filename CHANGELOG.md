@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.0 — First release build
+- Freeze the ticketing feature set for the initial 1.0 release.
+- Record successful RC1 qualification and publish installation and release guidance.
+- Update demo version and service worker cache; no new backend behavior.
+
 ## 1.0.0-rc.1 — Release candidate
 - Add a human-readable administrator operational health page with aggregate email states and escalation counts.
 - Record v0.27 qualification and maintain explicit production acceptance gates.

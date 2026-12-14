@@ -49,7 +49,7 @@ Use Django admin to create departments, IT teams and user profiles, then sign in
 
 ## Release status
 
-Version 1.0.0-rc.1 is the first 1.0 release candidate. Current-commit CI and environment-specific acceptance are required before a stable production rollout. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+Version 1.0.0 is the first feature-frozen software release build. Its preceding RC1 passed all five CI workflows. Verify CI for the exact release commit and complete environment-specific acceptance before production use. This is not a production security certification. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
 
 Administrators can add blocked status transitions in Django admin. By default existing transitions remain allowed. Related ticket links are visible only when both tickets are within the viewer's scope; creation requires IT staff access to both tickets.
 
@@ -66,3 +66,6 @@ All five workflows passed on commit `da49a5b99ff056da6698f57e5ae935891619bae3`: 
 
 ### v0.27 qualification
 All five workflows passed for `69fdf722398c93e46fd03e3f1c92b638660aa70b`. PostgreSQL: 26 tests passed; SQLite: 25 passed, one PostgreSQL-only concurrency test skipped. PostgreSQL recovery, browser lifecycle, dependency audit and deployment succeeded. The 10,000-ticket synthetic benchmark recorded insertion in 0.601 s and dashboard requests in 120.7, 99.0 and 102.0 ms (28 queries each). [Database CI](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339110215) · [Browser artifacts](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339110362) · [Recovery](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339110206).
+
+### 1.0 release build
+The exact RC1 commit `bbd3489e0ba1c204870ed85bf79886db66aa67ba` passed all five workflows: [database CI](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517313), [browser lifecycle](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517222), [dependency audit](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517335), [PostgreSQL recovery](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517259) and [Pages deployment](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517288). See [release notes](RELEASE_NOTES.md). The 1.0 build changes only version metadata and documentation; a release tag should point to the verified 1.0 commit, not an untested branch head.
