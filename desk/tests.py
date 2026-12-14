@@ -218,3 +218,17 @@ class ScopeTests(TestCase):
         self.assertEqual(data['aging'][2][1],1)
         self.assertIsNone(data['radar'])
         self.assertNotContains(self.client.get('/?department=Private15'),'Hidden15')
+
+    def test_monthly_and_feedback_charts(self):
+        from django.utils import timezone
+        dept=Department.objects.create(name='Ward16')
+        other=Department.objects.create(name='Private16')
+        u=get_user_model().objects.create_user(username='employee16')
+        Profile.objects.create(user=u,department=dept)
+        Ticket.objects.create(title='Rated',description='Test',department=dept,creator=u,status='resolved',resolved_at=timezone.now(),rating=5)
+        Ticket.objects.create(title='Hidden',description='Test',department=other,creator=u,status='resolved',resolved_at=timezone.now(),rating=1)
+        self.client.force_login(u)
+        data=self.client.get('/').context['chart_data']
+        self.assertEqual(len(data['monthly']),6)
+        self.assertEqual(data['monthly'][-1][1:],[1,1])
+        self.assertEqual(data['ratings'],[[1,0],[2,0],[3,0],[4,0],[5,1]])

@@ -2,7 +2,7 @@ from django.contrib.auth.views import LoginView, LogoutView
 from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
-from django.db.models.functions import TruncDate
+from django.db.models.functions import TruncDate, TruncMonth
 from django.utils import timezone
 from datetime import timedelta
 from django.utils.dateparse import parse_date
@@ -91,6 +91,18 @@ def workspace(request):
     chart_data['departments']=[[name,n] for name,n in q.values_list('department__name').annotate(n=Count('pk')).order_by('-n','department__name')]
     chart_data['aging']=aging
     chart_data['radar']=[['Resolved',ratio(stats['resolved'],stats['total'])],['Assigned',ratio(assigned,active_count)],['SLA met',ratio(met,total_measured)],['Not overdue',ratio(active_count-overdue,active_count)],['Feedback',float(rating)*20 if rating is not None else None]] if p.role in ('manager','cio','admin') else None
+    months=[]
+    for i in range(5,-1,-1):
+        ordinal=today.year*12+today.month-1-i
+        months.append(today.replace(year=ordinal//12,month=ordinal%12+1,day=1))
+    def month_counts(field,query):
+        rows=query.filter(**{field+'__date__gte':months[0],field+'__date__lte':today}).annotate(month=TruncMonth(field)).values_list('month').annotate(n=Count('pk'))
+        return {(month.year,month.month):n for month,n in rows}
+    opened=month_counts('created',q)
+    closed=month_counts('resolved_at',q.filter(status__in=['resolved','closed'],resolved_at__isnull=False))
+    chart_data['monthly']=[[m.strftime('%b'),opened.get((m.year,m.month),0),closed.get((m.year,m.month),0)] for m in months]
+    rating_counts=dict(q.filter(status__in=['resolved','closed'],rating__range=(1,5)).values_list('rating').annotate(n=Count('pk')))
+    chart_data['ratings']=[[i,rating_counts.get(i,0)] for i in range(1,6)]
     department=request.GET.get('department','')[:120]
     if department:q=q.filter(department__name=department)
     term=request.GET.get('q','')[:150];status=request.GET.get('status','')
