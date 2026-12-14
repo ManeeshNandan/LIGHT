@@ -1,2 +1,52 @@
-# LIGHT
-Modern, mobile-first, white-label enterprise ticketing and IT service management platform powered by Django.
+# ⚡ LIGHT
+
+**Powering better support.** A mobile-friendly, white-label IT ticketing application built with Django.
+
+[Interactive demo](https://maneeshnandan.github.io/LIGHT/) · [Deployment guide](DEPLOYMENT.md) · [Build results](https://github.com/ManeeshNandan/LIGHT/actions)
+
+![Django checks](https://github.com/ManeeshNandan/LIGHT/actions/workflows/check.yml/badge.svg)
+![Dependency audit](https://github.com/ManeeshNandan/LIGHT/actions/workflows/security.yml/badge.svg)
+
+## What LIGHT does
+
+LIGHT connects requesting departments to internal IT teams such as Infrastructure, HIS, Digital and SAP. Employees raise requests, technicians investigate, managers allocate work and the CIO reviews performance.
+
+| Role | Workspace |
+| --- | --- |
+| Employee | Department tickets, replies, attachments, feedback |
+| IT technician | Team queue, public replies, private notes, status and transfers |
+| IT manager | Team performance, assignment, bulk actions and escalation |
+| CIO | Read-only organization-wide analytics |
+| IT administrator | Directory, branding, policies and templates |
+
+## Highlights
+
+- Animated identity and responsive interfaces.
+- Customizable charts, ticket aging, SLA, satisfaction and monthly throughput.
+- Ticket history, closure reasons, common-issue and response templates.
+- Scoped duplicate suggestions and atomic bulk operations.
+- Persistent email outbox and scheduled SLA escalation.
+- PostgreSQL and SQLite CI, committed migrations and dependency auditing.
+
+## Try the demo
+
+The GitHub Pages preview is a separate, fictional browser application using local storage. Use 1001 for an employee, 9101 for an Infrastructure manager, 9900 for CIO or 9002 for admin. Never enter real employee or patient information. Bulk operations and server administration require Django.
+
+## Local installation
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
+export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
+export DJANGO_DEBUG=1
+python manage.py migrate
+python manage.py createsuperuser
+python manage.py runserver
+```
+
+Use Django admin to create departments, IT teams and user profiles, then sign in at /login/. See [DEPLOYMENT.md](DEPLOYMENT.md) for production prerequisites. Run `python manage.py test` for backend tests.
+
+## Release status
+
+Version 0.20 is pre-release software. Browser CI produces desktop and mobile screenshot artifacts. Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.

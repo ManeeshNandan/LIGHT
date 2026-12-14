@@ -289,3 +289,10 @@ class ScopeTests(TestCase):
         self.assertEqual(post([str(a.pk)],action='escalate',reason='Repeat').json()['changed'],0)
         self.client.force_login(cio)
         self.assertEqual(post([str(a.pk)],action='status',status='waiting').status_code,403)
+
+    def test_production_preflight_rejects_dev_config(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        from django.test import override_settings
+        with override_settings(DEBUG=True):
+            with self.assertRaises(CommandError):call_command('check_production')

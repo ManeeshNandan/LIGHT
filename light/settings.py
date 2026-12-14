@@ -35,3 +35,13 @@ EMAIL_TIMEOUT=15
 DEFAULT_FROM_EMAIL=os.getenv('DEFAULT_FROM_EMAIL','light@localhost')
 if os.getenv('LIGHT_CACHE_LOCATION'):
     CACHES={'default':{'BACKEND':'django.core.cache.backends.redis.RedisCache','LOCATION':os.environ['LIGHT_CACHE_LOCATION']}}
+
+# Opt in only behind a trusted proxy that replaces this header.
+if os.getenv('LIGHT_TRUST_HTTPS_PROXY')=='1':
+    SECURE_PROXY_SSL_HEADER=('HTTP_X_FORWARDED_PROTO','https')
+SECURE_HSTS_SECONDS=int(os.getenv('LIGHT_HSTS_SECONDS','0'))
+SECURE_CONTENT_TYPE_NOSNIFF=True
+SESSION_COOKIE_HTTPONLY=True
+SESSION_COOKIE_SAMESITE='Lax'
+CSRF_COOKIE_SAMESITE='Lax'
+CSRF_TRUSTED_ORIGINS=[s.strip() for s in os.getenv('DJANGO_CSRF_TRUSTED_ORIGINS','').split(',') if s.strip()]

@@ -17,3 +17,6 @@ Run `python manage.py process_ticket_jobs` every minute using a single systemd t
 
 ## Backup and restore
 For PostgreSQL, create encrypted, access-controlled backups using `pg_dump -Fc -d "$PGDATABASE" -f light.dump` (configure connection details securely). Restore only into a separate empty test database with `pg_restore --exit-on-error -d light_restore light.dump`. Verify employee counts, ticket counts, attachment downloads and login before approving recovery. Backups contain sensitive ticket data; restrict access and retention. Never restore over a live database without a reviewed recovery plan.
+
+## Production preflight
+Install gunicorn and redis in the deployment environment, configure the environment variables, then run `python manage.py check_production` and `python manage.py check --deploy`. Only set LIGHT_TRUST_HTTPS_PROXY=1 when your trusted reverse proxy strips incoming X-Forwarded-Proto and sets its own value. Enable HSTS via LIGHT_HSTS_SECONDS after HTTPS verification. Run browser smoke tests and inspect CI screenshot artifacts; perform VAPT and real-device testing before rollout.
