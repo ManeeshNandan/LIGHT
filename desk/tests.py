@@ -163,3 +163,22 @@ class ScopeTests(TestCase):
         self.assertIsNotNone(t.first_response_at)
         call_command('process_ticket_jobs');call_command('process_ticket_jobs')
         self.assertEqual(Notification.objects.filter(recipient=m,message='Resolution SLA exceeded').count(),1)
+
+    def test_inbox_scope_and_mark_read(self):
+        from .models import Notification
+        a=Department.objects.create(name='A12')
+        b=Department.objects.create(name='B12')
+        u=get_user_model().objects.create_user(username='u12')
+        other=get_user_model().objects.create_user(username='other12')
+        Profile.objects.create(user=u,department=a)
+        Profile.objects.create(user=other,department=b)
+        t=Ticket.objects.create(title='Visible',description='Test',department=a,creator=u)
+        hidden=Ticket.objects.create(title='Hidden',description='Test',department=b,creator=other)
+        n=Notification.objects.create(recipient=u,ticket=t,message='Visible update')
+        blocked=Notification.objects.create(recipient=u,ticket=hidden,message='Hidden update')
+        self.client.force_login(u)
+        self.assertContains(self.client.get('/notifications/'),'Visible update')
+        self.assertNotContains(self.client.get('/notifications/'),'Hidden update')
+        self.assertEqual(self.client.post('/notifications/',{'id':blocked.pk}).status_code,404)
+        self.assertEqual(self.client.post('/notifications/',{'id':n.pk}).status_code,302)
+        n.refresh_from_db();self.assertTrue(n.read)

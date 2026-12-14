@@ -48,7 +48,7 @@ class Ticket(models.Model):
     sla_hours=models.PositiveIntegerField(null=True,blank=True)
     rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
     class Meta:
-        indexes=[models.Index(fields=['team','status','created']),models.Index(fields=['department','created']),models.Index(fields=['status','created'])]
+        indexes=[models.Index(fields=['team','status','created'],name='desk_ticket_team_status_idx'),models.Index(fields=['department','created'],name='desk_ticket_dept_created_idx'),models.Index(fields=['status','created'],name='desk_ticket_status_created_idx')]
 class Transfer(models.Model):
     ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='transfers')
     actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
@@ -108,4 +108,4 @@ class EmailOutbox(models.Model):
     sent_at=models.DateTimeField(null=True,blank=True)
     last_error=models.CharField(max_length=120,blank=True)
     class Meta:
-        indexes=[models.Index(fields=['state','next_attempt'])]
+        indexes=[models.Index(fields=['state','next_attempt'],name='desk_email_state_attempt_idx')]

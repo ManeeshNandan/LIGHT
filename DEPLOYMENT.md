@@ -6,12 +6,14 @@ python3 -m venv .venv
 pip install -r requirements.txt gunicorn
 export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
 export DJANGO_DEBUG=1
-python manage.py makemigrations desk
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 127.0.0.1:8000
 ```
-For production persist a unique secret in a restricted environment file, configure PGDATABASE, PGUSER, PGPASSWORD, PGHOST, PGPORT and DJANGO_ALLOWED_HOSTS, set DJANGO_DEBUG=0, collectstatic, and run gunicorn light.wsgi:application behind a trusted HTTPS reverse proxy. Configure SECURE_PROXY_SSL_HEADER only if the proxy strips and sets that header reliably. Create Department and Profile records for the administrator, plus IT teams and categories. Set passwords via Django administration before activating provisioned employees. Back up PostgreSQL including attachments. This is a pre-release; migrations must be generated for a fresh installation and reviewed before upgrading an existing database. Do not use live patient data until security and deployment validation are complete.
+For production persist a unique secret in a restricted environment file, configure PGDATABASE, PGUSER, PGPASSWORD, PGHOST, PGPORT and DJANGO_ALLOWED_HOSTS, set DJANGO_DEBUG=0, collectstatic, and run gunicorn light.wsgi:application behind a trusted HTTPS reverse proxy. Configure SECURE_PROXY_SSL_HEADER only if the proxy strips and sets that header reliably. Create Department and Profile records for the administrator, plus IT teams and categories. Set passwords via Django administration before activating provisioned employees. Back up PostgreSQL including attachments. This is a pre-release; the committed baseline migration is intended for fresh databases. Existing pre-release databases require a schema comparison and a reviewed migration plan; do not blindly fake migrations. Do not use live patient data until security and deployment validation are complete.
 
 ## Scheduled ticket jobs
 Run `python manage.py process_ticket_jobs` every minute using a single systemd timer or cron worker. Set LIGHT_EMAIL_ENABLED=1 and configure EMAIL_HOST, EMAIL_PORT, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT_FROM_EMAIL and one TLS mode to enable mail. Emails contain no ticket details. Configure LIGHT_CACHE_LOCATION with a shared Redis URL and install redis for multi-worker login throttling. The throttle counts attempts per source IP and applies to the employee login, not Django admin. Behind a proxy configure trusted client IP handling or the limit will be shared. SMTP acceptance is not delivery confirmation; a crash after SMTP acceptance can cause duplicate delivery.
+
+## Backup and restore
+For PostgreSQL, create encrypted, access-controlled backups using `pg_dump -Fc -d "$PGDATABASE" -f light.dump` (configure connection details securely). Restore only into a separate empty test database with `pg_restore --exit-on-error -d light_restore light.dump`. Verify employee counts, ticket counts, attachment downloads and login before approving recovery. Backups contain sensitive ticket data; restrict access and retention. Never restore over a live database without a reviewed recovery plan.

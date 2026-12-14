@@ -3,9 +3,31 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        database: [sqlite, postgres]
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: light
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: light
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U light"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     env:
       DJANGO_SECRET_KEY: ci-only-not-production
       DJANGO_DEBUG: '1'
+      PGDATABASE: ${{ matrix.database == 'postgres' && 'light' || '' }}
+      PGUSER: light
+      PGPASSWORD: ci-only-password
+      PGHOST: localhost
+      PGPORT: 5432
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -13,5 +35,6 @@ jobs:
           python-version: '3.12'
       - run: pip install -r requirements.txt
       - run: python manage.py check
-      - run: python manage.py makemigrations desk
+      - run: python manage.py makemigrations --check --dry-run
+      - run: python manage.py migrate --noinput
       - run: python manage.py test
