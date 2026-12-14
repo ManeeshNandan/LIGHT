@@ -20,3 +20,6 @@ For PostgreSQL, create encrypted, access-controlled backups using `pg_dump -Fc -
 
 ## Production preflight
 Install gunicorn and redis in the deployment environment, configure the environment variables, then run `python manage.py check_production` and `python manage.py check --deploy`. Only set LIGHT_TRUST_HTTPS_PROXY=1 when your trusted reverse proxy strips incoming X-Forwarded-Proto and sets its own value. Enable HSTS via LIGHT_HSTS_SECONDS after HTTPS verification. Run browser smoke tests and inspect CI screenshot artifacts; perform VAPT and real-device testing before rollout.
+
+## Concurrent updates
+The Django ticket detail form submits a revision token. A stale edit is rejected with HTTP 409; reload the ticket before applying changes. Legacy API clients may omit the token, but should send the revision returned by the ticket API. Bulk changes increment the same revision. Email tests mock SMTP acceptance and failures; validate the real corporate SMTP server separately.

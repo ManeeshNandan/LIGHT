@@ -323,3 +323,59 @@ class ScopeTests(TestCase):
         self.assertIsNone(t.rating)
         self.assertIsNone(t.resolved_at)
         self.assertEqual(t.resolution_reason,'')
+
+    def test_stale_update_and_bulk_revision(self):
+        import json
+        from .models import ITTeam
+        dept=Department.objects.create(name='Ward22')
+        team=ITTeam.objects.create(name='Infra22')
+        manager=get_user_model().objects.create_user(username='manager22')
+        Profile.objects.create(user=manager,department=dept,team=team,role='manager')
+        t=Ticket.objects.create(title='Revision',description='Test',department=dept,team=team,creator=manager)
+        self.client.force_login(manager)
+        url='/api/tickets/'+str(t.pk)+'/'
+        def post(d):return self.client.post(url,json.dumps(d),content_type='application/json')
+        self.assertEqual(post({'revision':0,'reply':'First update'}).status_code,200)
+        self.assertEqual(post({'revision':0,'reply':'Stale update'}).status_code,409)
+        self.assertEqual(t.replies.count(),1)
+        self.assertEqual(self.client.post('/api/tickets/bulk/',json.dumps({'ids':[str(t.pk)],'action':'status','status':'progress'}),content_type='application/json').status_code,200)
+        self.assertEqual(post({'revision':1,'reply':'Stale after bulk action'}).status_code,409)
+        t.refresh_from_db();self.assertEqual(t.revision,2)
+
+    def test_email_outbox_retry_and_scope(self):
+        from unittest.mock import patch
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.test import override_settings
+        from django.core.management import call_command
+        from .models import EmailOutbox,Notification
+        a=Department.objects.create(name='Email22')
+        b=Department.objects.create(name='PrivateEmail22')
+        u=get_user_model().objects.create_user(username='mail22',email='employee@example.invalid')
+        Profile.objects.create(user=u,department=a)
+        t=Ticket.objects.create(title='Private subject',description='Private content',department=a,creator=u)
+        n=Notification.objects.create(recipient=u,ticket=t,message='New reply')
+        job=EmailOutbox.objects.create(notification=n)
+        with override_settings(LIGHT_EMAIL_ENABLED=True):
+            with patch('desk.management.commands.process_ticket_jobs.send_mail',side_effect=OSError('private SMTP error')) as send:
+                call_command('process_ticket_jobs')
+                job.refresh_from_db()
+                self.assertEqual((job.state,job.attempts,job.last_error),('queued',1,'OSError'))
+                call_command('process_ticket_jobs')
+                self.assertEqual(send.call_count,1)
+                for i in range(4):
+                    EmailOutbox.objects.filter(pk=job.pk).update(next_attempt=timezone.now()-timedelta(seconds=1))
+                    call_command('process_ticket_jobs')
+                job.refresh_from_db();self.assertEqual((job.state,job.attempts),('failed',5))
+            n2=Notification.objects.create(recipient=u,ticket=t,message='New reply')
+            j2=EmailOutbox.objects.create(notification=n2)
+            with patch('desk.management.commands.process_ticket_jobs.send_mail',return_value=1) as send:
+                call_command('process_ticket_jobs');j2.refresh_from_db()
+                self.assertEqual(j2.state,'sent')
+                self.assertNotIn('Private subject',send.call_args.args[1])
+                n3=Notification.objects.create(recipient=u,ticket=t,message='New reply')
+                j3=EmailOutbox.objects.create(notification=n3)
+                Profile.objects.filter(user=u).update(department=b)
+                call_command('process_ticket_jobs');j3.refresh_from_db()
+                self.assertEqual(j3.state,'cancelled')
+                self.assertEqual(send.call_count,1)

@@ -48,6 +48,7 @@ class Ticket(models.Model):
     sla_hours=models.PositiveIntegerField(null=True,blank=True)
     rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
     resolution_reason=models.TextField(blank=True)
+    revision=models.PositiveBigIntegerField(default=0)
     @property
     def reference(self):return 'LGT-'+self.id.hex.upper()
     class Meta:

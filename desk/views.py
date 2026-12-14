@@ -34,8 +34,9 @@ def notify(t,actor,message,internal=False):
         if settings.LIGHT_EMAIL_ENABLED and not internal:EmailOutbox.objects.create(notification=n)
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'reference':t.reference,'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'reference':t.reference,'revision':t.revision,'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
+@transaction.atomic
 def tickets(request):
     p=profile(request)
     if not p:return JsonResponse({'error':'Authentication required'},status=403)
@@ -68,6 +69,9 @@ def detail(request,pk):
     if request.method=='POST':
         if p.role=='cio':return JsonResponse({'error':'Read only'},status=403)
         d=payload(request); body=d.get('reply',''); status=d.get('status',t.status)
+        if 'revision' in d:
+            if type(d['revision']) is not int or d['revision']<0:return JsonResponse({'error':'Invalid revision'},status=400)
+            if d['revision']!=t.revision:return JsonResponse({'error':'Ticket changed. Reload before saving.'},status=409)
         if not isinstance(body,str) or len(body)>10000 or status not in Ticket.Status.values:
             return JsonResponse({'error':'Invalid update'},status=400)
         manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and t.team_id==p.team_id)
@@ -124,6 +128,8 @@ def detail(request,pk):
             Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
             notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
         if changed:notify(t,request.user,'Ticket updated')
+        if changed or body.strip() or 'rating' in d:
+            t.revision+=1;t.save(update_fields=['revision'])
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
@@ -286,5 +292,6 @@ def bulk_tickets(request):
             for member in recipients:
                 n=Notification.objects.create(recipient=member.user,ticket=t,message='Manager escalated ticket')
                 if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+        t.revision+=1;t.save(update_fields=['revision'])
         changed+=1
     return JsonResponse({'changed':changed,'selected':len(rows)})
