@@ -20,6 +20,7 @@ class Ticket(models.Model):
     title=models.CharField(max_length=150)
     description=models.TextField()
     department=models.ForeignKey(Department,on_delete=models.PROTECT)
+    destination=models.ForeignKey(Department,on_delete=models.PROTECT,related_name='incoming_tickets',null=True,blank=True)
     creator=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     status=models.CharField(max_length=12,choices=Status.choices,default=Status.OPEN)
     priority=models.CharField(max_length=12,choices=[(x,x.title()) for x in ['low','normal','high','critical']],default='normal')
