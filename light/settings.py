@@ -19,3 +19,6 @@ CSRF_COOKIE_SECURE=not DEBUG
 SECURE_SSL_REDIRECT=not DEBUG
 LOGIN_URL='/admin/login/'
 AUTH_PASSWORD_VALIDATORS=[{'NAME':'django.contrib.auth.password_validation.MinimumLengthValidator','OPTIONS':{'min_length':12}},{'NAME':'django.contrib.auth.password_validation.CommonPasswordValidator'}]
+
+STATIC_ROOT=BASE_DIR/'staticfiles'
+WSGI_APPLICATION='light.wsgi.application'

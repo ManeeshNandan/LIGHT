@@ -125,3 +125,16 @@ class ScopeTests(TestCase):
         self.client.logout()
         self.assertEqual(self.client.post('/login/',{'username':'employee09','password':'local-test-password'}).status_code,302)
         self.assertEqual(self.client.get('/').status_code,200)
+
+    def test_workspace_pagination_and_ticket_page(self):
+        dept=Department.objects.create(name='Ward10')
+        other=Department.objects.create(name='Other10')
+        u=get_user_model().objects.create_user(username='employee10')
+        Profile.objects.create(user=u,department=dept)
+        t=Ticket.objects.create(title='Visible ticket',description='Example',department=dept,creator=u)
+        hidden=Ticket.objects.create(title='Hidden ticket',description='Example',department=other,creator=u)
+        self.client.force_login(u)
+        self.assertContains(self.client.get('/?q=Visible'),'Visible ticket')
+        self.assertNotContains(self.client.get('/'),'Hidden ticket')
+        self.assertEqual(self.client.get('/tickets/'+str(t.pk)+'/').status_code,200)
+        self.assertEqual(self.client.get('/tickets/'+str(hidden.pk)+'/').status_code,404)
