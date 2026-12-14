@@ -47,6 +47,9 @@ class Ticket(models.Model):
     resolved_at=models.DateTimeField(null=True,blank=True)
     sla_hours=models.PositiveIntegerField(null=True,blank=True)
     rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
+    resolution_reason=models.TextField(blank=True)
+    @property
+    def reference(self):return 'LGT-'+self.id.hex.upper()
     class Meta:
         indexes=[models.Index(fields=['team','status','created'],name='desk_ticket_team_status_idx'),models.Index(fields=['department','created'],name='desk_ticket_dept_created_idx'),models.Index(fields=['status','created'],name='desk_ticket_status_created_idx')]
 class Transfer(models.Model):

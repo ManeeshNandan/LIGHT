@@ -106,7 +106,12 @@ def workspace(request):
     department=request.GET.get('department','')[:120]
     if department:q=q.filter(department__name=department)
     term=request.GET.get('q','')[:150];status=request.GET.get('status','')
-    if term:q=q.filter(Q(title__icontains=term)|Q(department__name__icontains=term))
+    if term:
+        import uuid
+        match=Q(title__icontains=term)|Q(department__name__icontains=term)|Q(team__name__icontains=term)
+        try:match|=Q(pk=uuid.UUID(term.upper().removeprefix('LGT-')))
+        except ValueError:pass
+        q=q.filter(match)
     if status in Ticket.Status.values:q=q.filter(status=status)
     page=Paginator(q.select_related('department','team','category','assignee').order_by('-created','pk'),25).get_page(request.GET.get('page'))
     params=request.GET.copy();params.pop('page',None)

@@ -34,7 +34,7 @@ def notify(t,actor,message,internal=False):
         if settings.LIGHT_EMAIL_ENABLED and not internal:EmailOutbox.objects.create(notification=n)
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'reference':t.reference,'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
@@ -78,6 +78,10 @@ def detail(request,pk):
         if internal and not manage:return JsonResponse({'error':'Forbidden'},status=403)
         rating=d.get('rating')
         if 'rating' in d and (p.role!='employee' or t.status not in ('resolved','closed') or status!=t.status or type(rating) is not int or not 1<=rating<=5):return JsonResponse({'error':'Invalid feedback'},status=400)
+        reason=d.get('resolution_reason','')
+        if not isinstance(reason,str) or len(reason)>2000:return JsonResponse({'error':'Invalid resolution reason'},status=400)
+        if 'resolution_reason' in d and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        if status!=t.status and status in ('resolved','closed') and not reason.strip():return JsonResponse({'error':'Resolution or closure reason required'},status=400)
         target=t.team
         if 'team' in d:
             if type(d['team']) is not int:return JsonResponse({'error':'Invalid team'},status=400)
@@ -104,7 +108,11 @@ def detail(request,pk):
             if status in ('resolved','closed'):
                 t.resolved_at=t.resolved_at or timezone.now()
             else:t.resolved_at=None
-            t.save(update_fields=['status','resolved_at'])
+            if status in ('resolved','closed'):
+                t.resolution_reason=reason.strip()
+                Reply.objects.create(ticket=t,author=request.user,body='Resolution / closure: '+t.resolution_reason,internal=False)
+            else:t.resolution_reason=''
+            t.save(update_fields=['status','resolved_at','resolution_reason'])
         if body.strip():
             if manage and not internal and t.first_response_at is None:
                 t.first_response_at=timezone.now();t.save(update_fields=['first_response_at'])

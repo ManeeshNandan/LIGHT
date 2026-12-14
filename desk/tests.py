@@ -232,3 +232,19 @@ class ScopeTests(TestCase):
         self.assertEqual(len(data['monthly']),6)
         self.assertEqual(data['monthly'][-1][1:],[1,1])
         self.assertEqual(data['ratings'],[[1,0],[2,0],[3,0],[4,0],[5,1]])
+
+    def test_reference_search_and_resolution_reason(self):
+        import json
+        from .models import ITTeam
+        dept=Department.objects.create(name='Ward17')
+        team=ITTeam.objects.create(name='Infra17')
+        u=get_user_model().objects.create_user(username='manager17')
+        Profile.objects.create(user=u,department=dept,team=team,role='manager')
+        t=Ticket.objects.create(title='Example17',description='Test',department=dept,team=team,creator=u)
+        self.client.force_login(u)
+        self.assertContains(self.client.get('/',{'q':t.reference}),'Example17')
+        url='/api/tickets/'+str(t.pk)+'/'
+        self.assertEqual(self.client.post(url,json.dumps({'status':'resolved'}),content_type='application/json').status_code,400)
+        self.assertEqual(self.client.post(url,json.dumps({'status':'resolved','resolution_reason':'Replaced faulty cable'}),content_type='application/json').status_code,200)
+        t.refresh_from_db()
+        self.assertEqual(t.resolution_reason,'Replaced faulty cable')
