@@ -1,0 +1,42 @@
+name: PostgreSQL recovery rehearsal
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: light
+          POSTGRES_PASSWORD: ci-only-password
+          POSTGRES_DB: light
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U light"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DJANGO_SECRET_KEY: ci-only-not-production
+      DJANGO_DEBUG: '1'
+      PGDATABASE: light
+      PGUSER: light
+      PGPASSWORD: ci-only-password
+      PGHOST: localhost
+      PGPORT: 5432
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r requirements.txt
+      - run: python manage.py migrate --noinput
+      - run: python manage.py shell -c "from django.contrib.auth import get_user_model; from desk.models import Department,Profile,Ticket,Attachment; d=Department.objects.create(name='Recovery fixture'); u=get_user_model().objects.create_user(username='recovery-fixture'); Profile.objects.create(user=u,department=d); t=Ticket.objects.create(title='Recovery fixture',description='Synthetic',department=d,creator=u); Attachment.objects.create(ticket=t,uploader=u,name='fixture.pdf',content=b'%PDF-synthetic',size=14)"
+      - run: |
+          pg_dump -Fc -f /tmp/light-recovery.dump
+          createdb light_restore
+          pg_restore --exit-on-error -d light_restore /tmp/light-recovery.dump
+      - run: PGDATABASE=light_restore python manage.py shell -c "from desk.models import Ticket,Attachment,Profile; t=Ticket.objects.get(title='Recovery fixture'); assert Profile.objects.filter(user__username='recovery-fixture').exists(); a=Attachment.objects.get(ticket=t); assert bytes(a.content)==b'%PDF-synthetic'; print('Synthetic recovery verified')"

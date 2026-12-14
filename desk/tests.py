@@ -436,3 +436,15 @@ class ConcurrentTicketTests(TransactionTestCase):
         t.refresh_from_db()
         self.assertEqual(t.revision,1)
         self.assertEqual(t.replies.count(),1)
+
+    def test_account_throttle_across_ips(self):
+        from django.core.cache import cache
+        from django.test import Client
+        cache.clear()
+        try:
+            c=Client()
+            for i in range(10):
+                response=c.post('/login/',{'username':'throttle25','password':'incorrect'},REMOTE_ADDR='192.0.2.'+str(i+1))
+                self.assertEqual(response.status_code,200)
+            self.assertEqual(c.post('/login/',{'username':'THROTTLE25','password':'incorrect'},REMOTE_ADDR='192.0.2.99').status_code,429)
+        finally:cache.clear()

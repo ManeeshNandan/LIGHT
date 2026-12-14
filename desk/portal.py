@@ -30,6 +30,14 @@ class EmployeeLogin(LoginView):
             except ValueError:
                 cache.add(key,1,timeout=300);count=1
         if count>20:return HttpResponse('Too many sign-in attempts. Try again in five minutes.',status=429)
+        username=request.POST.get('username','').strip().casefold()[:150]
+        if username:
+            account_key='light-account-'+sha256(username.encode()).hexdigest()
+            if cache.add(account_key,1,timeout=300):attempts=1
+            else:
+                try:attempts=cache.incr(account_key)
+                except ValueError:cache.add(account_key,1,timeout=300);attempts=1
+            if attempts>10:return HttpResponse('Too many sign-in attempts. Try again in five minutes.',status=429)
         return super().post(request,*args,**kwargs)
     def get_success_url(self):return reverse_lazy('workspace')
     def get_context_data(self,**kwargs):
@@ -76,15 +84,25 @@ def workspace(request):
     chart_data['heat']=[[day.isoformat(),heat_counts.get(day,0)] for day in heat_dates]
     active=q.exclude(status__in=['resolved','closed'])
     now=timezone.now()
-    aging=[['Under 4h',0],['4–24h',0],['1–3 days',0],['3–7 days',0],['7+ days',0]]
-    overdue=assigned=active_count=0
-    for created,hours,priority,assignee in active.values_list('created','sla_hours','priority','assignee_id').iterator():
-        h=(now-created).total_seconds()/3600
-        idx=0 if h<4 else 1 if h<24 else 2 if h<72 else 3 if h<168 else 4
-        aging[idx][1]+=1
-        overdue+=int(h>(hours or DEFAULT_SLA[priority]))
-        assigned+=int(assignee is not None)
-        active_count+=1
+    boundaries=[now-timedelta(hours=h) for h in (4,24,72,168)]
+    age_stats=active.aggregate(
+        a0=Count('pk',filter=Q(created__gt=boundaries[0])),
+        a1=Count('pk',filter=Q(created__lte=boundaries[0],created__gt=boundaries[1])),
+        a2=Count('pk',filter=Q(created__lte=boundaries[1],created__gt=boundaries[2])),
+        a3=Count('pk',filter=Q(created__lte=boundaries[2],created__gt=boundaries[3])),
+        a4=Count('pk',filter=Q(created__lte=boundaries[3])),
+        assigned=Count('pk',filter=Q(assignee__isnull=False)),
+        total=Count('pk'))
+    aging=[[label,age_stats['a'+str(i)]] for i,label in enumerate(['Under 4h','4–24h','1–3 days','3–7 days','7+ days'])]
+    active_count=age_stats['total']
+    assigned=age_stats['assigned']
+    # Group by the immutable SLA snapshot to keep deadline calculations portable.
+    from django.db.models import Case, When, F, Value, DurationField, ExpressionWrapper
+    from django.db.models.functions import Coalesce
+    fallback=Case(*[When(priority=k,then=Value(v)) for k,v in DEFAULT_SLA.items()],default=Value(24))
+    # Duration arithmetic is supported by both PostgreSQL and Django's SQLite backend.
+    duration=ExpressionWrapper(Coalesce('sla_hours',fallback)*Value(timedelta(hours=1)),output_field=DurationField())
+    overdue=active.annotate(deadline=ExpressionWrapper(F('created')+duration,output_field=Ticket._meta.get_field('created'))).filter(deadline__lt=now).count()
     from django.db.models import Avg
     rating=q.filter(status__in=['resolved','closed'],rating__gte=1,rating__lte=5).aggregate(avg=Avg('rating'))['avg']
     ratio=lambda a,b:100*a/b if b else None

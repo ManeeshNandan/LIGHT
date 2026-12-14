@@ -49,9 +49,11 @@ Use Django admin to create departments, IT teams and user profiles, then sign in
 
 ## Release status
 
-Version 0.24 is pre-release software. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+Version 0.25 is pre-release software. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
 
 Administrators can add blocked status transitions in Django admin. By default existing transitions remain allowed. Related ticket links are visible only when both tickets are within the viewer's scope; creation requires IT staff access to both tickets.
 
 ## Qualification
 PostgreSQL CI includes a two-writer conflict test and a synthetic 10,000-ticket dashboard benchmark. Results are available in the Django checks workflow artifacts. The benchmark is not a production load or capacity guarantee. See [User guide](USER_GUIDE.md) and [deployment examples](deploy/README.md).
+
+[Release checklist](RELEASE_CHECKLIST.md) · [Recovery rehearsal](https://github.com/ManeeshNandan/LIGHT/actions/workflows/recovery.yml). The PostgreSQL backup/restore workflow uses synthetic fixtures only.

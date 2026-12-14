@@ -26,3 +26,6 @@ The Django ticket detail form submits a revision token. A stale edit is rejected
 
 ## Qualification benchmark
 On a disposable development database only, run `python manage.py benchmark_light --rows 10000 --runs 5 --confirm-disposable-db`. Synthetic records are rolled back. The command reports insertion time, dashboard request times and query counts. It does not simulate simultaneous users or prove production capacity. Example service units are in `deploy/`.
+
+## Authentication and recovery qualification
+Employee login limits attempts per IP and normalized employee ID for five minutes. Both count successful attempts as well as failures. Configure a trusted reverse proxy and shared Redis; account-based throttling can temporarily affect legitimate users. Django admin requires separate protection. The recovery CI exercises PostgreSQL dump and restore with synthetic attachment bytes; repeat against a protected staging backup before deployment.
