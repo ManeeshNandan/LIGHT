@@ -7,7 +7,7 @@ import csv
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -28,10 +28,13 @@ def notify(t,actor,message,internal=False):
     q=Q(team=t.team,role__in=['agent','manager']) if t.team_id else Q(pk__in=[])
     if not internal:q|=Q(department=t.department,role='employee')
     ids=Profile.objects.filter(q,user__is_active=True).exclude(user=actor).values_list('user_id',flat=True)
-    Notification.objects.bulk_create([Notification(recipient_id=i,ticket=t,message=message) for i in ids])
+    for i in ids:
+        n=Notification.objects.create(recipient_id=i,ticket=t,message=message)
+        from django.conf import settings
+        if settings.LIGHT_EMAIL_ENABLED and not internal:EmailOutbox.objects.create(notification=n)
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
@@ -103,6 +106,8 @@ def detail(request,pk):
             else:t.resolved_at=None
             t.save(update_fields=['status','resolved_at'])
         if body.strip():
+            if manage and not internal and t.first_response_at is None:
+                t.first_response_at=timezone.now();t.save(update_fields=['first_response_at'])
             Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
             notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
         if 'status' in d or 'team' in d or 'assignee' in d:notify(t,request.user,'Ticket updated')
@@ -130,7 +135,9 @@ def insights(request):
     completed=[t for t in q.filter(status__in=['resolved','closed'],resolved_at__isnull=False).only('created','resolved_at','sla_hours','priority')]
     durations=[(t.resolved_at-t.created).total_seconds()/3600 for t in completed]
     met=sum(h<=(t.sla_hours or DEFAULT_SLA[t.priority]) for t,h in zip(completed,durations))
-    return JsonResponse({'measured_resolutions':len(completed),'mean_resolution_hours':round(sum(durations)/len(durations),2) if durations else None,'sla_compliance':round(100*met/len(completed),2) if completed else None,'total':q.count(),'by_status':list(q.values('status').annotate(count=Count('id'))),'by_team':list(q.values('team__name','status').annotate(count=Count('id'))),'by_assignee':list(q.values('assignee__username','status').annotate(count=Count('id')))})
+    from django.db.models import Avg, F, ExpressionWrapper, DurationField
+    avg=q.filter(first_response_at__isnull=False).aggregate(value=Avg(ExpressionWrapper(F('first_response_at')-F('created'),output_field=DurationField())))['value']
+    return JsonResponse({'mean_first_response_hours':round(avg.total_seconds()/3600,2) if avg is not None else None,'measured_responses':q.filter(first_response_at__isnull=False).count(),'escalated':q.filter(escalated_at__isnull=False).count(),'measured_resolutions':len(completed),'mean_resolution_hours':round(sum(durations)/len(durations),2) if durations else None,'sla_compliance':round(100*met/len(completed),2) if completed else None,'total':q.count(),'by_status':list(q.values('status').annotate(count=Count('id'))),'by_team':list(q.values('team__name','status').annotate(count=Count('id'))),'by_assignee':list(q.values('assignee__username','status').annotate(count=Count('id')))})
 
 @require_http_methods(['GET','POST'])
 def sla_policies(request):

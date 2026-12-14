@@ -1,6 +1,7 @@
 import uuid
 from django.conf import settings
 from django.db import models
+from django.utils import timezone
 from django.core.validators import MinValueValidator, MaxValueValidator
 class Department(models.Model):
     name=models.CharField(max_length=120,unique=True)
@@ -41,9 +42,13 @@ class Ticket(models.Model):
     status=models.CharField(max_length=12,choices=Status.choices,default=Status.OPEN)
     priority=models.CharField(max_length=12,choices=[(x,x.title()) for x in ['low','normal','high','critical']],default='normal')
     created=models.DateTimeField(auto_now_add=True)
+    first_response_at=models.DateTimeField(null=True,blank=True)
+    escalated_at=models.DateTimeField(null=True,blank=True)
     resolved_at=models.DateTimeField(null=True,blank=True)
     sla_hours=models.PositiveIntegerField(null=True,blank=True)
     rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
+    class Meta:
+        indexes=[models.Index(fields=['team','status','created']),models.Index(fields=['department','created']),models.Index(fields=['status','created'])]
 class Transfer(models.Model):
     ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='transfers')
     actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
@@ -94,3 +99,13 @@ class Branding(models.Model):
     accent=models.CharField(max_length=7,default='#2DD4BF')
     logo=models.BinaryField(null=True,blank=True,editable=False)
     def __str__(self):return self.company_name
+
+class EmailOutbox(models.Model):
+    notification=models.OneToOneField(Notification,on_delete=models.CASCADE)
+    state=models.CharField(max_length=12,default='queued',choices=[(s,s) for s in ('queued','sent','failed','cancelled')])
+    attempts=models.PositiveSmallIntegerField(default=0)
+    next_attempt=models.DateTimeField(default=timezone.now)
+    sent_at=models.DateTimeField(null=True,blank=True)
+    last_error=models.CharField(max_length=120,blank=True)
+    class Meta:
+        indexes=[models.Index(fields=['state','next_attempt'])]

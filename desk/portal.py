@@ -3,7 +3,10 @@ from django.shortcuts import render, redirect, get_object_or_404
 from django.core.paginator import Paginator
 from django.db.models import Count, Q
 from django.utils.dateparse import parse_date
-from django.http import HttpResponseForbidden
+from django.http import HttpResponseForbidden, HttpResponse
+from django.core.cache import cache
+from hashlib import sha256
+from django.conf import settings
 from .models import Ticket, ITTeam, Category, Profile
 from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
@@ -13,6 +16,17 @@ from .views import profile, scope
 class EmployeeLogin(LoginView):
     template_name='desk/login.html'
     redirect_authenticated_user=False
+    def post(self,request,*args,**kwargs):
+        ip=request.META.get('REMOTE_ADDR','unknown')
+        key='light-login-'+sha256(ip.encode()).hexdigest()
+        if cache.add(key,1,timeout=300):
+            count=1
+        else:
+            try:count=cache.incr(key)
+            except ValueError:
+                cache.add(key,1,timeout=300);count=1
+        if count>20:return HttpResponse('Too many sign-in attempts. Try again in five minutes.',status=429)
+        return super().post(request,*args,**kwargs)
     def get_success_url(self):return reverse_lazy('workspace')
     def get_context_data(self,**kwargs):
         ctx=super().get_context_data(**kwargs)

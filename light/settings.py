@@ -22,3 +22,16 @@ AUTH_PASSWORD_VALIDATORS=[{'NAME':'django.contrib.auth.password_validation.Minim
 
 STATIC_ROOT=BASE_DIR/'staticfiles'
 WSGI_APPLICATION='light.wsgi.application'
+
+LIGHT_EMAIL_ENABLED=os.getenv('LIGHT_EMAIL_ENABLED')=='1'
+EMAIL_BACKEND='django.core.mail.backends.smtp.EmailBackend'
+EMAIL_HOST=os.getenv('EMAIL_HOST','localhost')
+EMAIL_PORT=int(os.getenv('EMAIL_PORT','587'))
+EMAIL_HOST_USER=os.getenv('EMAIL_HOST_USER','')
+EMAIL_HOST_PASSWORD=os.getenv('EMAIL_HOST_PASSWORD','')
+EMAIL_USE_TLS=os.getenv('EMAIL_USE_TLS','1')=='1'
+EMAIL_USE_SSL=os.getenv('EMAIL_USE_SSL','0')=='1'
+EMAIL_TIMEOUT=15
+DEFAULT_FROM_EMAIL=os.getenv('DEFAULT_FROM_EMAIL','light@localhost')
+if os.getenv('LIGHT_CACHE_LOCATION'):
+    CACHES={'default':{'BACKEND':'django.core.cache.backends.redis.RedisCache','LOCATION':os.environ['LIGHT_CACHE_LOCATION']}}

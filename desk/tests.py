@@ -138,3 +138,28 @@ class ScopeTests(TestCase):
         self.assertNotContains(self.client.get('/'),'Hidden ticket')
         self.assertEqual(self.client.get('/tickets/'+str(t.pk)+'/').status_code,200)
         self.assertEqual(self.client.get('/tickets/'+str(hidden.pk)+'/').status_code,404)
+
+    def test_first_response_and_escalation(self):
+        import json
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.core.management import call_command
+        from .models import ITTeam,Notification
+        dept=Department.objects.create(name='Ward11')
+        team=ITTeam.objects.create(name='Infra11')
+        u=get_user_model().objects.create_user(username='requester11')
+        m=get_user_model().objects.create_user(username='manager11')
+        Profile.objects.create(user=u,department=dept)
+        Profile.objects.create(user=m,department=dept,team=team,role='manager')
+        t=Ticket.objects.create(title='Issue',description='Example',department=dept,team=team,creator=u,sla_hours=1)
+        Ticket.objects.filter(pk=t.pk).update(created=timezone.now()-timedelta(hours=2))
+        self.client.force_login(m)
+        url='/api/tickets/'+str(t.pk)+'/'
+        self.client.post(url,json.dumps({'reply':'Private','internal':True}),content_type='application/json')
+        t.refresh_from_db()
+        self.assertIsNone(t.first_response_at)
+        self.client.post(url,json.dumps({'reply':'Working on it'}),content_type='application/json')
+        t.refresh_from_db()
+        self.assertIsNotNone(t.first_response_at)
+        call_command('process_ticket_jobs');call_command('process_ticket_jobs')
+        self.assertEqual(Notification.objects.filter(recipient=m,message='Resolution SLA exceeded').count(),1)
