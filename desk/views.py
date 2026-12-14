@@ -1,11 +1,13 @@
 import json
 from datetime import timedelta
 from django.utils import timezone
-from django.http import JsonResponse
+from django.http import JsonResponse, HttpResponse, FileResponse
+from io import BytesIO
+import csv
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -29,7 +31,7 @@ def notify(t,actor,message,internal=False):
     Notification.objects.bulk_create([Notification(recipient_id=i,ticket=t,message=message) for i in ids])
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
@@ -90,7 +92,11 @@ def detail(request,pk):
             t.rating=None;t.save(update_fields=['rating'])
         if status!=t.status:
             Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
-            t.status=status;t.save(update_fields=['status'])
+            t.status=status
+            if status in ('resolved','closed'):
+                t.resolved_at=t.resolved_at or timezone.now()
+            else:t.resolved_at=None
+            t.save(update_fields=['status','resolved_at'])
         if body.strip():
             Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
             notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
@@ -98,6 +104,7 @@ def detail(request,pk):
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
+    data['attachments']=list(t.attachments.order_by('created').values('id','name','size','created'))
     if p.role!='employee':
         data['transfers']=list(t.transfers.order_by('created').values('previous__name','current__name','actor__username','created'))
         data['assignments']=list(t.assignments.order_by('created').values('previous__username','current__username','actor__username','created'))
@@ -115,7 +122,10 @@ def insights(request):
     if not p or p.role not in ('manager','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
     from django.db.models import Count
     q=scope(p)
-    return JsonResponse({'total':q.count(),'by_status':list(q.values('status').annotate(count=Count('id'))),'by_team':list(q.values('team__name','status').annotate(count=Count('id'))),'by_assignee':list(q.values('assignee__username','status').annotate(count=Count('id')))})
+    completed=[t for t in q.filter(status__in=['resolved','closed'],resolved_at__isnull=False).only('created','resolved_at','sla_hours','priority')]
+    durations=[(t.resolved_at-t.created).total_seconds()/3600 for t in completed]
+    met=sum(h<=(t.sla_hours or DEFAULT_SLA[t.priority]) for t,h in zip(completed,durations))
+    return JsonResponse({'measured_resolutions':len(completed),'mean_resolution_hours':round(sum(durations)/len(durations),2) if durations else None,'sla_compliance':round(100*met/len(completed),2) if completed else None,'total':q.count(),'by_status':list(q.values('status').annotate(count=Count('id'))),'by_team':list(q.values('team__name','status').annotate(count=Count('id'))),'by_assignee':list(q.values('assignee__username','status').annotate(count=Count('id')))})
 
 @require_http_methods(['GET','POST'])
 def sla_policies(request):
@@ -137,3 +147,49 @@ def notifications(request):
         if type(d.get('id')) is not int:return JsonResponse({'error':'Invalid notification'},status=400)
         if not q.filter(pk=d['id']).update(read=True):return JsonResponse({'error':'Not found'},status=404)
     return JsonResponse({'unread':q.filter(read=False).count(),'notifications':list(q.order_by('-created').values('id','ticket_id','message','created','read')[:100])})
+
+@require_http_methods(['POST'])
+def upload_attachment(request,pk):
+    p=profile(request)
+    if not p or p.role=='cio':return JsonResponse({'error':'Forbidden'},status=403)
+    t=scope(p).filter(pk=pk).first()
+    if not t:return JsonResponse({'error':'Not found'},status=404)
+    f=request.FILES.get('file')
+    if not f or not 0<f.size<=2*1024*1024:return JsonResponse({'error':'Maximum file size 2 MiB'},status=400)
+    name=f.name.replace('\\','/').split('/')[-1][:180]
+    content=f.read()
+    allowed=(name.lower().endswith('.png') and content.startswith(b'\x89PNG\r\n\x1a\n')) or (name.lower().endswith(('.jpg','.jpeg')) and content.startswith(b'\xff\xd8\xff')) or (name.lower().endswith('.pdf') and content.startswith(b'%PDF-'))
+    if not allowed:return JsonResponse({'error':'Only PNG, JPEG and PDF accepted'},status=400)
+    with transaction.atomic():
+        t=scope(p).select_for_update().filter(pk=pk).first()
+        if not t:return JsonResponse({'error':'Not found'},status=404)
+        if t.attachments.count()>=10:return JsonResponse({'error':'Maximum ten attachments per ticket'},status=400)
+        a=Attachment.objects.create(ticket=t,uploader=request.user,name=name,content=content,size=len(content))
+        notify(t,request.user,'Attachment added')
+    return JsonResponse({'id':a.id,'name':a.name,'size':a.size},status=201)
+@require_http_methods(['GET'])
+def download_attachment(request,pk,aid):
+    p=profile(request)
+    if not p:return JsonResponse({'error':'Forbidden'},status=403)
+    a=Attachment.objects.filter(pk=aid,ticket_id=pk,ticket__in=scope(p)).first()
+    if not a:return JsonResponse({'error':'Not found'},status=404)
+    response=FileResponse(BytesIO(bytes(a.content)),as_attachment=True,filename=a.name,content_type='application/octet-stream')
+    response['Cache-Control']='private, no-store'
+    response['X-Content-Type-Options']='nosniff'
+    return response
+@require_http_methods(['GET'])
+def export_tickets(request):
+    p=profile(request)
+    if not p or p.role not in ('manager','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    def safe(v):
+        s=str(v or '')
+        return "'"+s if s.lstrip().startswith(('=','+','-','@')) or s.startswith(('\t','\r','\n')) else s
+    response=HttpResponse(content_type='text/csv; charset=utf-8')
+    response['Content-Disposition']='attachment; filename="light-tickets.csv"'
+    response['Cache-Control']='private, no-store'
+    response.write('\ufeff')
+    writer=csv.writer(response)
+    writer.writerow(['Ticket','Subject','Department','IT team','Priority','Status','Created','Resolved','Rating'])
+    for t in scope(p).select_related('department','team').order_by('-created').iterator():
+        writer.writerow([safe(v) for v in (t.id,t.title,t.department.name,t.team.name if t.team else '',t.priority,t.status,t.created,t.resolved_at,t.rating)])
+    return response

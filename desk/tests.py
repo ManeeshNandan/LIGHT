@@ -72,3 +72,28 @@ class ScopeTests(TestCase):
         self.assertEqual(data['unread'],1)
         self.client.post('/api/notifications/',json.dumps({'id':data['notifications'][0]['id']}),content_type='application/json')
         self.assertEqual(self.client.get('/api/notifications/').json()['unread'],0)
+
+    def test_attachment_access_and_export(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from .models import ITTeam
+        a=Department.objects.create(name='A')
+        b=Department.objects.create(name='B')
+        team=ITTeam.objects.create(name='Digital')
+        u=get_user_model().objects.create_user(username='employee')
+        other=get_user_model().objects.create_user(username='other')
+        manager=get_user_model().objects.create_user(username='manager')
+        Profile.objects.create(user=u,department=a)
+        Profile.objects.create(user=other,department=b)
+        Profile.objects.create(user=manager,department=b,team=team,role='manager')
+        t=Ticket.objects.create(title='=1+1',description='Test',department=a,team=team,creator=u)
+        base='/api/tickets/'+str(t.pk)+'/attachments/'
+        self.client.force_login(u)
+        self.assertEqual(self.client.post(base,{'file':SimpleUploadedFile('bad.html',b'<html>')}).status_code,400)
+        response=self.client.post(base,{'file':SimpleUploadedFile('test.pdf',b'%PDF-1.4 test')})
+        self.assertEqual(response.status_code,201)
+        url=base+response.json()['id']+'/'
+        self.client.force_login(other)
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.client.force_login(manager)
+        self.assertEqual(self.client.get(url).status_code,200)
+        self.assertIn(b"'=1+1",self.client.get('/api/reports/tickets.csv').content)

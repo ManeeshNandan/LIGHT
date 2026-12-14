@@ -36,6 +36,7 @@ class Ticket(models.Model):
     status=models.CharField(max_length=12,choices=Status.choices,default=Status.OPEN)
     priority=models.CharField(max_length=12,choices=[(x,x.title()) for x in ['low','normal','high','critical']],default='normal')
     created=models.DateTimeField(auto_now_add=True)
+    resolved_at=models.DateTimeField(null=True,blank=True)
     sla_hours=models.PositiveIntegerField(null=True,blank=True)
     rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
 class Transfer(models.Model):
@@ -70,3 +71,12 @@ class Notification(models.Model):
     message=models.CharField(max_length=180)
     created=models.DateTimeField(auto_now_add=True)
     read=models.BooleanField(default=False)
+
+class Attachment(models.Model):
+    id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+    ticket=models.ForeignKey(Ticket,on_delete=models.CASCADE,related_name='attachments')
+    uploader=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    name=models.CharField(max_length=180)
+    content=models.BinaryField(editable=False)
+    size=models.PositiveIntegerField()
+    created=models.DateTimeField(auto_now_add=True)
