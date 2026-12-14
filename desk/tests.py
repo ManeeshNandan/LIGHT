@@ -200,3 +200,21 @@ class ScopeTests(TestCase):
         self.assertEqual(data['sla'],[1,1])
         self.assertEqual(sum(v for k,v in data['status']),1)
         self.assertEqual(len(data['heat']),28)
+
+    def test_advanced_dashboard_scope(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        dept=Department.objects.create(name='Ward15')
+        other=Department.objects.create(name='Private15')
+        u=get_user_model().objects.create_user(username='employee15')
+        Profile.objects.create(user=u,department=dept)
+        t=Ticket.objects.create(title='Visible15',description='Test',department=dept,creator=u)
+        Ticket.objects.filter(pk=t.pk).update(created=timezone.now()-timedelta(hours=30))
+        Ticket.objects.create(title='Hidden15',description='Test',department=other,creator=u)
+        self.client.force_login(u)
+        response=self.client.get('/')
+        data=response.context['chart_data']
+        self.assertEqual(data['departments'],[['Ward15',1]])
+        self.assertEqual(data['aging'][2][1],1)
+        self.assertIsNone(data['radar'])
+        self.assertNotContains(self.client.get('/?department=Private15'),'Hidden15')

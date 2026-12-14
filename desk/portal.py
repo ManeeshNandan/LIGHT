@@ -74,6 +74,25 @@ def workspace(request):
         met+=int(resolved-created<=timedelta(hours=hours or DEFAULT_SLA[priority]))
     chart_data['sla']=[met,total_measured]
     chart_data['heat']=[[day.isoformat(),heat_counts.get(day,0)] for day in heat_dates]
+    active=q.exclude(status__in=['resolved','closed'])
+    now=timezone.now()
+    aging=[['Under 4h',0],['4–24h',0],['1–3 days',0],['3–7 days',0],['7+ days',0]]
+    overdue=assigned=active_count=0
+    for created,hours,priority,assignee in active.values_list('created','sla_hours','priority','assignee_id').iterator():
+        h=(now-created).total_seconds()/3600
+        idx=0 if h<4 else 1 if h<24 else 2 if h<72 else 3 if h<168 else 4
+        aging[idx][1]+=1
+        overdue+=int(h>(hours or DEFAULT_SLA[priority]))
+        assigned+=int(assignee is not None)
+        active_count+=1
+    from django.db.models import Avg
+    rating=q.filter(status__in=['resolved','closed'],rating__gte=1,rating__lte=5).aggregate(avg=Avg('rating'))['avg']
+    ratio=lambda a,b:100*a/b if b else None
+    chart_data['departments']=[[name,n] for name,n in q.values_list('department__name').annotate(n=Count('pk')).order_by('-n','department__name')]
+    chart_data['aging']=aging
+    chart_data['radar']=[['Resolved',ratio(stats['resolved'],stats['total'])],['Assigned',ratio(assigned,active_count)],['SLA met',ratio(met,total_measured)],['Not overdue',ratio(active_count-overdue,active_count)],['Feedback',float(rating)*20 if rating is not None else None]] if p.role in ('manager','cio','admin') else None
+    department=request.GET.get('department','')[:120]
+    if department:q=q.filter(department__name=department)
     term=request.GET.get('q','')[:150];status=request.GET.get('status','')
     if term:q=q.filter(Q(title__icontains=term)|Q(department__name__icontains=term))
     if status in Ticket.Status.values:q=q.filter(status=status)
