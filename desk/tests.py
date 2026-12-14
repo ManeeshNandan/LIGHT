@@ -33,3 +33,19 @@ class ScopeTests(TestCase):
         self.client.force_login(users['cio'])
         self.assertEqual(self.client.get(url).status_code,200)
         self.assertEqual(self.client.post(url,json.dumps({'status':'closed'}),content_type='application/json').status_code,403)
+
+    def test_employee_feedback_and_reopen(self):
+        import json
+        dept=Department.objects.create(name='Lab')
+        u=get_user_model().objects.create_user(username='lab')
+        Profile.objects.create(user=u,department=dept)
+        t=Ticket.objects.create(title='Issue',description='Test',department=dept,creator=u,status='resolved')
+        self.client.force_login(u)
+        url='/api/tickets/'+str(t.pk)+'/'
+        def post(d):return self.client.post(url,json.dumps(d),content_type='application/json')
+        self.assertEqual(post({'rating':5}).status_code,200)
+        self.assertEqual(post({'status':'open'}).status_code,403)
+        self.assertEqual(post({'status':'open','reply':'Still broken'}).status_code,200)
+        t.refresh_from_db()
+        self.assertEqual(t.status,'open')
+        self.assertIsNone(t.rating)

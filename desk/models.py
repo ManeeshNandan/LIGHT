@@ -31,6 +31,7 @@ class Ticket(models.Model):
     status=models.CharField(max_length=12,choices=Status.choices,default=Status.OPEN)
     priority=models.CharField(max_length=12,choices=[(x,x.title()) for x in ['low','normal','high','critical']],default='normal')
     created=models.DateTimeField(auto_now_add=True)
+    rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
 class Transfer(models.Model):
     ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='transfers')
     actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)

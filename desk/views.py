@@ -21,7 +21,7 @@ def payload(request):
     except (ValueError,UnicodeError): return {}
 def record(t):
     due=t.created+timedelta(hours={'low':72,'normal':24,'high':8,'critical':2}[t.priority])
-    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
@@ -52,10 +52,13 @@ def detail(request,pk):
         if not isinstance(body,str) or len(body)>10000 or status not in Ticket.Status.values:
             return JsonResponse({'error':'Invalid update'},status=400)
         manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and t.team_id==p.team_id)
-        if (status!=t.status or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        reopen=p.role=='employee' and t.status in ('resolved','closed') and status=='open' and bool(body.strip())
+        if (status!=t.status and not reopen or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
         internal=d.get('internal',False)
         if type(internal) is not bool:return JsonResponse({'error':'Invalid note flag'},status=400)
         if internal and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        rating=d.get('rating')
+        if 'rating' in d and (p.role!='employee' or t.status not in ('resolved','closed') or status!=t.status or type(rating) is not int or not 1<=rating<=5):return JsonResponse({'error':'Invalid feedback'},status=400)
         target=t.team
         if 'team' in d:
             if type(d['team']) is not int:return JsonResponse({'error':'Invalid team'},status=400)
@@ -72,6 +75,10 @@ def detail(request,pk):
             Assignment.objects.create(ticket=t,actor=request.user,previous_id=t.assignee_id,current_id=assignee)
         if manage:
             t.team=target;t.assignee_id=assignee;t.save(update_fields=['team','assignee'])
+        if 'rating' in d:
+            t.rating=rating;t.save(update_fields=['rating'])
+        if reopen:
+            t.rating=None;t.save(update_fields=['rating'])
         if status!=t.status:
             Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
             t.status=status;t.save(update_fields=['status'])
