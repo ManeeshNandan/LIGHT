@@ -11,3 +11,25 @@ class ScopeTests(TestCase):
         self.assertEqual(self.client.get('/api/tickets/'+str(t.pk)+'/').status_code,404)
     def test_anonymous_denied(self):
         self.assertEqual(self.client.get('/api/tickets/').status_code,403)
+
+    def test_internal_notes_and_cio(self):
+        from .models import ITTeam,Reply
+        from django.urls import reverse
+        import json
+        dept=Department.objects.create(name='Nursing')
+        team=ITTeam.objects.create(name='HIS')
+        users={}
+        for role in ('employee','manager','cio'):
+            u=get_user_model().objects.create_user(username=role)
+            Profile.objects.create(user=u,department=dept,team=team if role=='manager' else None,role=role)
+            users[role]=u
+        ticket=Ticket.objects.create(title='Issue',description='Example',department=dept,team=team,creator=users['employee'])
+        url='/api/tickets/'+str(ticket.pk)+'/'
+        self.client.force_login(users['manager'])
+        self.assertEqual(self.client.post(url,json.dumps({'reply':'Internal','internal':True}),content_type='application/json').status_code,200)
+        self.client.force_login(users['employee'])
+        self.assertEqual(self.client.get(url).json()['replies'],[])
+        self.assertEqual(self.client.post(url,json.dumps({'reply':'Denied','internal':True}),content_type='application/json').status_code,403)
+        self.client.force_login(users['cio'])
+        self.assertEqual(self.client.get(url).status_code,200)
+        self.assertEqual(self.client.post(url,json.dumps({'status':'closed'}),content_type='application/json').status_code,403)

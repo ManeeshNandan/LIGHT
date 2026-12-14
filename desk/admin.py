@@ -1,7 +1,7 @@
 from django.contrib import admin
-from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer
+from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment
 admin.site.register([Department,Profile,Ticket,Reply,ITTeam])
-@admin.register(Audit,Transfer)
+@admin.register(Audit,Transfer,Assignment)
 class AuditAdmin(admin.ModelAdmin):
     def has_add_permission(self,request):return False
     def has_change_permission(self,request,obj=None):return False

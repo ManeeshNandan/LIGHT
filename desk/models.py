@@ -41,10 +41,18 @@ class Reply(models.Model):
     ticket=models.ForeignKey(Ticket,on_delete=models.CASCADE,related_name='replies')
     author=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     body=models.TextField()
+    internal=models.BooleanField(default=False)
     created=models.DateTimeField(auto_now_add=True)
 class Audit(models.Model):
     ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT)
     actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     previous=models.CharField(max_length=12)
     current=models.CharField(max_length=12)
+    created=models.DateTimeField(auto_now_add=True)
+
+class Assignment(models.Model):
+    ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='assignments')
+    actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name='+')
+    previous=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True,related_name='+')
+    current=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True,related_name='+')
     created=models.DateTimeField(auto_now_add=True)

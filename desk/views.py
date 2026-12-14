@@ -1,9 +1,11 @@
 import json
+from datetime import timedelta
+from django.utils import timezone
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -18,13 +20,14 @@ def payload(request):
         return d if isinstance(d,dict) else {}
     except (ValueError,UnicodeError): return {}
 def record(t):
-    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id}
+    due=t.created+timedelta(hours={'low':72,'normal':24,'high':8,'critical':2}[t.priority])
+    return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
     p=profile(request)
     if not p:return JsonResponse({'error':'Authentication required'},status=403)
     if request.method=='GET':
-        return JsonResponse({'tickets':[record(t) for t in scope(p).select_related('department').order_by('-created')[:200]]})
+        return JsonResponse({'tickets':[record(t) for t in scope(p).select_related('department','team').order_by('-created')[:200]]})
     d=payload(request)
     title=d.get('title'); body=d.get('description'); priority=d.get('priority','normal')
     if not isinstance(title,str) or not title.strip() or len(title)>150 or not isinstance(body,str) or not body.strip() or len(body)>10000 or priority not in ['low','normal','high','critical']:
@@ -50,6 +53,9 @@ def detail(request,pk):
             return JsonResponse({'error':'Invalid update'},status=400)
         manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and t.team_id==p.team_id)
         if (status!=t.status or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        internal=d.get('internal',False)
+        if type(internal) is not bool:return JsonResponse({'error':'Invalid note flag'},status=400)
+        if internal and not manage:return JsonResponse({'error':'Forbidden'},status=403)
         target=t.team
         if 'team' in d:
             if type(d['team']) is not int:return JsonResponse({'error':'Invalid team'},status=400)
@@ -62,13 +68,22 @@ def detail(request,pk):
             if assignee is not None and (type(assignee) is not int or not Profile.objects.filter(user_id=assignee,team=target,role__in=['agent','manager'],user__is_active=True).exists()):return JsonResponse({'error':'Invalid technician'},status=400)
         if target!=t.team:
             Transfer.objects.create(ticket=t,actor=request.user,previous=t.team,current=target)
+        if assignee!=t.assignee_id:
+            Assignment.objects.create(ticket=t,actor=request.user,previous_id=t.assignee_id,current_id=assignee)
         if manage:
             t.team=target;t.assignee_id=assignee;t.save(update_fields=['team','assignee'])
         if status!=t.status:
             Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
             t.status=status;t.save(update_fields=['status'])
-        if body.strip():Reply.objects.create(ticket=t,author=request.user,body=body)
-    return JsonResponse({**record(t),'replies':list(t.replies.order_by('created').values('author__username','body','created'))})
+        if body.strip():Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
+    replies=t.replies.all()
+    if p.role=='employee':replies=replies.filter(internal=False)
+    data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
+    if p.role!='employee':
+        data['transfers']=list(t.transfers.order_by('created').values('previous__name','current__name','actor__username','created'))
+        data['assignments']=list(t.assignments.order_by('created').values('previous__username','current__username','actor__username','created'))
+        data['status_history']=list(Audit.objects.filter(ticket=t).order_by('created').values('previous','current','actor__username','created'))
+    return JsonResponse(data)
 
 @require_http_methods(['GET'])
 def teams(request):
