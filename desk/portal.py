@@ -16,7 +16,7 @@ from django.contrib.auth.decorators import login_required
 from django.urls import reverse_lazy
 from django.views.decorators.cache import never_cache
 from .models import Branding
-from .views import profile, scope
+from .views import profile, scope, related_tickets, allowed_status
 class EmployeeLogin(LoginView):
     template_name='desk/login.html'
     redirect_authenticated_user=False
@@ -129,7 +129,7 @@ def ticket_page(request,pk):
     manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and p.team_id==t.team_id)
     replies=t.replies.select_related('author').order_by('created')
     if p.role=='employee':replies=replies.filter(internal=False)
-    return render(request,'desk/ticket.html',{'profile':p,'t':t,'manage':manage,'reply_templates':list(ReplyTemplate.objects.filter(active=True,team=t.team).order_by('name').values('id','name','body')[:100]) if manage else [],'can_assign':manage and p.role in ('manager','admin'),'replies':replies,'teams':ITTeam.objects.filter(active=True),'technicians':Profile.objects.filter(team=t.team,role__in=['agent','manager'],user__is_active=True).select_related('user') if t.team_id else Profile.objects.none(),'statuses':Ticket.Status.choices,'brand':Branding.objects.filter(pk=1).first(),'attachments':t.attachments.defer('content').order_by('created'),'status_history':Audit.objects.filter(ticket=t).select_related('actor').order_by('created') if p.role!='employee' else Audit.objects.none(),'transfers':t.transfers.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.transfers.none(),'assignments':t.assignments.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.assignments.none()})
+    return render(request,'desk/ticket.html',{'profile':p,'t':t,'manage':manage,'related':related_tickets(p,t)[:100],'reply_templates':list(ReplyTemplate.objects.filter(active=True,team=t.team).order_by('name').values('id','name','body')[:100]) if manage else [],'can_assign':manage and p.role in ('manager','admin'),'replies':replies,'teams':ITTeam.objects.filter(active=True),'technicians':Profile.objects.filter(team=t.team,role__in=['agent','manager'],user__is_active=True).select_related('user') if t.team_id else Profile.objects.none(),'statuses':[(v,label) for v,label in Ticket.Status.choices if allowed_status(t.status,v)],'brand':Branding.objects.filter(pk=1).first(),'attachments':t.attachments.defer('content').order_by('created'),'status_history':Audit.objects.filter(ticket=t).select_related('actor').order_by('created') if p.role!='employee' else Audit.objects.none(),'transfers':t.transfers.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.transfers.none(),'assignments':t.assignments.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.assignments.none()})
 
 
 @never_cache

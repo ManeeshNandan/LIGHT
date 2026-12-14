@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate
+from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate,TicketLink,StatusRestriction
 admin.site.register([Department,Profile,Ticket,Reply,ITTeam,SLAPolicy,Branding,Category])
 @admin.register(Audit,Transfer,Assignment)
 class AuditAdmin(admin.ModelAdmin):
@@ -20,3 +20,8 @@ class TemplateAdmin(admin.ModelAdmin):
     list_display=('name','team','active')
     list_filter=('team','active')
     search_fields=('name',)
+
+admin.site.register(StatusRestriction)
+@admin.register(TicketLink)
+class TicketLinkAdmin(AuditAdmin):
+    list_display=('left','right','actor','created')

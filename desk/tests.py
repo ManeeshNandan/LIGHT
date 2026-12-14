@@ -379,3 +379,28 @@ class ScopeTests(TestCase):
                 call_command('process_ticket_jobs');j3.refresh_from_db()
                 self.assertEqual(j3.state,'cancelled')
                 self.assertEqual(send.call_count,1)
+
+    def test_links_and_status_restrictions(self):
+        import json
+        from .models import ITTeam,TicketLink,StatusRestriction
+        dept=Department.objects.create(name='Ward23')
+        private=Department.objects.create(name='Private23')
+        team=ITTeam.objects.create(name='Infra23')
+        manager=get_user_model().objects.create_user(username='manager23')
+        employee=get_user_model().objects.create_user(username='employee23')
+        Profile.objects.create(user=manager,department=dept,team=team,role='manager')
+        Profile.objects.create(user=employee,department=dept)
+        a=Ticket.objects.create(title='Issue A',description='Test',department=dept,team=team,creator=employee)
+        b=Ticket.objects.create(title='Private linked issue',description='Test',department=private,team=team,creator=manager)
+        self.client.force_login(manager)
+        def post(url,d):return self.client.post(url,json.dumps(d),content_type='application/json')
+        self.assertEqual(post('/api/tickets/'+str(a.pk)+'/link/',{'reference':b.reference}).status_code,200)
+        self.assertFalse(post('/api/tickets/'+str(b.pk)+'/link/',{'reference':a.reference}).json()['created'])
+        self.assertEqual(TicketLink.objects.count(),1)
+        StatusRestriction.objects.create(previous='open',current='progress')
+        self.assertEqual(post('/api/tickets/'+str(a.pk)+'/',{'status':'progress'}).status_code,400)
+        self.assertEqual(post('/api/tickets/bulk/',{'ids':[str(a.pk)],'action':'status','status':'progress'}).status_code,400)
+        self.client.force_login(employee)
+        self.assertEqual(self.client.get('/api/tickets/'+str(a.pk)+'/').json()['related_tickets'],[])
+        self.assertNotContains(self.client.get('/tickets/'+str(a.pk)+'/'),'Private linked issue')
+        self.assertEqual(post('/api/tickets/'+str(a.pk)+'/link/',{'reference':b.reference}).status_code,403)

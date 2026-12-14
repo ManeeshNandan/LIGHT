@@ -129,3 +129,18 @@ class ReplyTemplate(models.Model):
     team=models.ForeignKey(ITTeam,on_delete=models.PROTECT)
     active=models.BooleanField(default=True)
     def __str__(self):return self.name
+
+class TicketLink(models.Model):
+    left=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='links_left')
+    right=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='links_right')
+    actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    created=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['left','right'],name='desk_unique_ticket_link'),models.CheckConstraint(condition=models.Q(left__lt=models.F('right')),name='desk_ordered_ticket_link')]
+
+class StatusRestriction(models.Model):
+    previous=models.CharField(max_length=12,choices=Ticket.Status.choices)
+    current=models.CharField(max_length=12,choices=Ticket.Status.choices)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['previous','current'],name='desk_unique_status_restriction')]
+    def __str__(self):return self.previous+' → '+self.current

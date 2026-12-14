@@ -49,4 +49,6 @@ Use Django admin to create departments, IT teams and user profiles, then sign in
 
 ## Release status
 
-Version 0.22 is pre-release software. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+Version 0.23 is pre-release software. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+
+Administrators can add blocked status transitions in Django admin. By default existing transitions remain allowed. Related ticket links are visible only when both tickets are within the viewer's scope; creation requires IT staff access to both tickets.

@@ -7,7 +7,7 @@ import csv
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox,TicketLink,StatusRestriction
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -32,6 +32,13 @@ def notify(t,actor,message,internal=False):
         n=Notification.objects.create(recipient_id=i,ticket=t,message=message)
         from django.conf import settings
         if settings.LIGHT_EMAIL_ENABLED and not internal:EmailOutbox.objects.create(notification=n)
+def allowed_status(previous,current):
+    return previous==current or not StatusRestriction.objects.filter(previous=previous,current=current).exists()
+
+def related_tickets(p,t):
+    links=TicketLink.objects.filter(Q(left=t)|Q(right=t))
+    return scope(p).filter(Q(pk__in=links.values('left_id'))|Q(pk__in=links.values('right_id'))).exclude(pk=t.pk).order_by('-created','pk')
+
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
     return {'id':str(t.id),'reference':t.reference,'revision':t.revision,'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
@@ -77,6 +84,7 @@ def detail(request,pk):
         manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and t.team_id==p.team_id)
         reopen=p.role=='employee' and t.status in ('resolved','closed') and status=='open' and bool(body.strip())
         if (status!=t.status and not reopen or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        if not allowed_status(t.status,status):return JsonResponse({'error':'Status transition blocked by policy'},status=400)
         internal=d.get('internal',False)
         if type(internal) is not bool:return JsonResponse({'error':'Invalid note flag'},status=400)
         if internal and not manage:return JsonResponse({'error':'Forbidden'},status=403)
@@ -133,6 +141,7 @@ def detail(request,pk):
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
+    data['related_tickets']=[{'id':str(row.pk),'reference':row.reference,'title':row.title,'status':row.status} for row in related_tickets(p,t)[:100]]
     data['attachments']=list(t.attachments.order_by('created').values('id','name','size','created'))
     if p.role!='employee':
         data['transfers']=list(t.transfers.order_by('created').values('previous__name','current__name','actor__username','created'))
@@ -267,6 +276,7 @@ def bulk_tickets(request):
     elif action=='status':
         status=d.get('status')
         if status not in ('open','assigned','progress','waiting'):return JsonResponse({'error':'Invalid bulk status'},status=400)
+        if any(not allowed_status(t.status,status) for t in rows):return JsonResponse({'error':'Status transition blocked by policy'},status=400)
     elif action=='escalate':
         reason=d.get('reason')
         if not isinstance(reason,str) or not reason.strip() or len(reason)>1000:return JsonResponse({'error':'Escalation reason required (max 1000 characters)'},status=400)
@@ -295,3 +305,22 @@ def bulk_tickets(request):
         t.revision+=1;t.save(update_fields=['revision'])
         changed+=1
     return JsonResponse({'changed':changed,'selected':len(rows)})
+
+@require_http_methods(['POST'])
+@transaction.atomic
+def link_ticket(request,pk):
+    import uuid
+    p=profile(request)
+    if not p or p.role not in ('agent','manager','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    raw=payload(request).get('reference')
+    if not isinstance(raw,str) or len(raw)>40:return JsonResponse({'error':'Invalid ticket reference'},status=400)
+    try:other=uuid.UUID(raw.strip().upper().removeprefix('LGT-'))
+    except ValueError:return JsonResponse({'error':'Invalid ticket reference'},status=400)
+    if other==pk:return JsonResponse({'error':'Cannot link a ticket to itself'},status=400)
+    rows=list(scope(p).select_for_update().filter(pk__in=[pk,other]).order_by('pk'))
+    if len(rows)!=2:return JsonResponse({'error':'Ticket unavailable'},status=404)
+    link,created=TicketLink.objects.get_or_create(left=rows[0],right=rows[1],defaults={'actor':request.user})
+    if created:
+        for t in rows:
+            t.revision+=1;t.save(update_fields=['revision'])
+    return JsonResponse({'linked':True,'created':created})
