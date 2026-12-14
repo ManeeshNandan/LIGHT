@@ -36,7 +36,8 @@ jobs:
       - run: python manage.py migrate --noinput
       - run: python manage.py shell -c "from django.contrib.auth import get_user_model; from desk.models import Department,Profile,Ticket,Attachment; d=Department.objects.create(name='Recovery fixture'); u=get_user_model().objects.create_user(username='recovery-fixture'); Profile.objects.create(user=u,department=d); t=Ticket.objects.create(title='Recovery fixture',description='Synthetic',department=d,creator=u); Attachment.objects.create(ticket=t,uploader=u,name='fixture.pdf',content=b'%PDF-synthetic',size=14)"
       - run: |
-          pg_dump -Fc -f /tmp/light-recovery.dump
-          createdb light_restore
-          pg_restore --exit-on-error -d light_restore /tmp/light-recovery.dump
+          # Use exactly the same PostgreSQL major version as the server.
+          docker run --rm --network host -e PGHOST=127.0.0.1 -e PGPORT -e PGUSER -e PGPASSWORD -e PGDATABASE postgres:16 pg_dump -Fc > /tmp/light-recovery.dump
+          docker run --rm --network host -e PGHOST=127.0.0.1 -e PGPORT -e PGUSER -e PGPASSWORD postgres:16 createdb light_restore
+          docker run --rm -i --network host -e PGHOST=127.0.0.1 -e PGPORT -e PGUSER -e PGPASSWORD postgres:16 pg_restore --exit-on-error -d light_restore < /tmp/light-recovery.dump
       - run: PGDATABASE=light_restore python manage.py shell -c "from desk.models import Ticket,Attachment,Profile; t=Ticket.objects.get(title='Recovery fixture'); assert Profile.objects.filter(user__username='recovery-fixture').exists(); a=Attachment.objects.get(ticket=t); assert bytes(a.content)==b'%PDF-synthetic'; print('Synthetic recovery verified')"

@@ -8,12 +8,13 @@
 - [x] Dependency audit
 - [x] GitHub Pages deployment
 
-## v0.25 gates
+## v0.26 gates
 - [ ] Database CI and aging/SLA aggregation regression checks
-- [ ] Account throttle regression test
+- [x] Account throttle regression test (v0.25 PostgreSQL CI)
 - [ ] Synthetic PostgreSQL backup and restore
-- [ ] Browser tests and dependency audit
-- [ ] Inspect benchmark measurements and compare against baseline
+- [x] Browser tests and dependency audit (v0.25)
+- [x] Inspect v0.25 benchmark measurements (128.1–156.9 ms, 28 queries)
+- [ ] Compare against v0.24 timing baseline (not yet extracted)
 - [ ] Review actual screenshots and publish approved images
 
 ## Production acceptance (environment-specific)

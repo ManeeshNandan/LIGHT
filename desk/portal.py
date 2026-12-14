@@ -96,13 +96,19 @@ def workspace(request):
     aging=[[label,age_stats['a'+str(i)]] for i,label in enumerate(['Under 4h','4–24h','1–3 days','3–7 days','7+ days'])]
     active_count=age_stats['total']
     assigned=age_stats['assigned']
-    # Group by the immutable SLA snapshot to keep deadline calculations portable.
-    from django.db.models import Case, When, F, Value, DurationField, ExpressionWrapper
-    from django.db.models.functions import Coalesce
-    fallback=Case(*[When(priority=k,then=Value(v)) for k,v in DEFAULT_SLA.items()],default=Value(24))
-    # Duration arithmetic is supported by both PostgreSQL and Django's SQLite backend.
-    duration=ExpressionWrapper(Coalesce('sla_hours',fallback)*Value(timedelta(hours=1)),output_field=DurationField())
-    overdue=active.annotate(deadline=ExpressionWrapper(F('created')+duration,output_field=Ticket._meta.get_field('created'))).filter(deadline__lt=now).count()
+    from django.db import connection
+    if connection.vendor=='postgresql':
+        from django.db.models import Case, When, F, Value, DurationField, ExpressionWrapper
+        from django.db.models.functions import Coalesce, NullIf
+        fallback=Case(*[When(priority=k,then=Value(v)) for k,v in DEFAULT_SLA.items()],default=Value(24))
+        duration=ExpressionWrapper(Coalesce(NullIf('sla_hours',Value(0)),fallback)*Value(timedelta(hours=1)),output_field=DurationField())
+        overdue=active.annotate(deadline=ExpressionWrapper(F('created')+duration,output_field=Ticket._meta.get_field('created'))).filter(deadline__lt=now).count()
+    else:
+        # SQLite does not support integer times duration. Count using timestamp cutoffs.
+        overdue=0
+        for hours,priority in active.values_list('sla_hours','priority').distinct():
+            cutoff=now-timedelta(hours=hours or DEFAULT_SLA[priority])
+            overdue+=active.filter(sla_hours=hours,priority=priority,created__lt=cutoff).count()
     from django.db.models import Avg
     rating=q.filter(status__in=['resolved','closed'],rating__gte=1,rating__lte=5).aggregate(avg=Avg('rating'))['avg']
     ratio=lambda a,b:100*a/b if b else None

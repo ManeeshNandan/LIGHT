@@ -448,3 +448,22 @@ class ConcurrentTicketTests(TransactionTestCase):
                 self.assertEqual(response.status_code,200)
             self.assertEqual(c.post('/login/',{'username':'THROTTLE25','password':'incorrect'},REMOTE_ADDR='192.0.2.99').status_code,429)
         finally:cache.clear()
+
+    def test_overdue_snapshot_and_default_portability(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .models import ITTeam
+        dept=Department.objects.create(name='Ward26')
+        team=ITTeam.objects.create(name='Infra26')
+        u=get_user_model().objects.create_user(username='manager26')
+        Profile.objects.create(user=u,department=dept,team=team,role='manager')
+        now=timezone.now()
+        for i,hours in enumerate((1,0,None,72)):
+            t=Ticket.objects.create(title='SLA '+str(i),description='Synthetic',department=dept,team=team,creator=u,priority='critical',sla_hours=hours)
+            Ticket.objects.filter(pk=t.pk).update(created=now-timedelta(hours=3))
+        self.client.force_login(u)
+        response=self.client.get('/')
+        self.assertEqual(response.status_code,200)
+        radar=dict(response.context['chart_data']['radar'])
+        self.assertEqual(radar['Not overdue'],25)
+        self.assertEqual(response.context['chart_data']['aging'][0][1],4)

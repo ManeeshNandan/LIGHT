@@ -29,3 +29,5 @@ On a disposable development database only, run `python manage.py benchmark_light
 
 ## Authentication and recovery qualification
 Employee login limits attempts per IP and normalized employee ID for five minutes. Both count successful attempts as well as failures. Configure a trusted reverse proxy and shared Redis; account-based throttling can temporarily affect legitimate users. Django admin requires separate protection. The recovery CI exercises PostgreSQL dump and restore with synthetic attachment bytes; repeat against a protected staging backup before deployment.
+
+Use pg_dump and pg_restore from the same PostgreSQL major version as the database server for recovery rehearsals. v0.25 CI exposed a newer-client transaction_timeout incompatibility; v0.26 explicitly uses PostgreSQL 16 tools against the PostgreSQL 16 service.

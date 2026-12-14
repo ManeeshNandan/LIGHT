@@ -49,7 +49,7 @@ Use Django admin to create departments, IT teams and user profiles, then sign in
 
 ## Release status
 
-Version 0.25 is pre-release software. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
+Version 0.26 is a release candidate, not a production-certified release. Browser CI produces desktop and mobile screenshot artifacts and exercises creation, private notes, resolution, rating and reopening in the fictional demo. [View browser runs and screenshots](https://github.com/ManeeshNandan/LIGHT/actions/workflows/browser.yml). Production VAPT, SMTP integration, recovery rehearsal and organizational authentication integration remain necessary before use with sensitive data.
 
 Administrators can add blocked status transitions in Django admin. By default existing transitions remain allowed. Related ticket links are visible only when both tickets are within the viewer's scope; creation requires IT staff access to both tickets.
 
@@ -57,3 +57,6 @@ Administrators can add blocked status transitions in Django admin. By default ex
 PostgreSQL CI includes a two-writer conflict test and a synthetic 10,000-ticket dashboard benchmark. Results are available in the Django checks workflow artifacts. The benchmark is not a production load or capacity guarantee. See [User guide](USER_GUIDE.md) and [deployment examples](deploy/README.md).
 
 [Release checklist](RELEASE_CHECKLIST.md) · [Recovery rehearsal](https://github.com/ManeeshNandan/LIGHT/actions/workflows/recovery.yml). The PostgreSQL backup/restore workflow uses synthetic fixtures only.
+
+### Measured benchmark (v0.25)
+The [PostgreSQL CI run](https://github.com/ManeeshNandan/LIGHT/actions/runs/49337366333) recorded 10,000 synthetic inserts in 0.82 seconds and three dashboard requests in 0.1569, 0.1439 and 0.1281 seconds (28 SQL queries per request). These are single-runner synthetic measurements, not a production capacity guarantee. v0.26 addresses SQLite duration arithmetic and mismatched PostgreSQL restore client versions.
