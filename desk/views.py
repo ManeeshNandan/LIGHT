@@ -5,7 +5,7 @@ from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -19,8 +19,16 @@ def payload(request):
         d=json.loads(request.body)
         return d if isinstance(d,dict) else {}
     except (ValueError,UnicodeError): return {}
+DEFAULT_SLA={'low':72,'normal':24,'high':8,'critical':2}
+def sla_for(priority):
+    return SLAPolicy.objects.filter(priority=priority).values_list('hours',flat=True).first() or DEFAULT_SLA[priority]
+def notify(t,actor,message,internal=False):
+    q=Q(team=t.team,role__in=['agent','manager']) if t.team_id else Q(pk__in=[])
+    if not internal:q|=Q(department=t.department,role='employee')
+    ids=Profile.objects.filter(q,user__is_active=True).exclude(user=actor).values_list('user_id',flat=True)
+    Notification.objects.bulk_create([Notification(recipient_id=i,ticket=t,message=message) for i in ids])
 def record(t):
-    due=t.created+timedelta(hours={'low':72,'normal':24,'high':8,'critical':2}[t.priority])
+    due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
     return {'id':str(t.id),'title':t.title,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 def tickets(request):
@@ -37,7 +45,8 @@ def tickets(request):
     if not isinstance(dest,int) or isinstance(dest,bool):return JsonResponse({'error':'Destination required'},status=400)
     target=ITTeam.objects.filter(pk=dest,active=True).first()
     if not target:return JsonResponse({'error':'Invalid destination'},status=400)
-    t=Ticket.objects.create(title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user)
+    t=Ticket.objects.create(title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=sla_for(priority))
+    notify(t,request.user,'New ticket')
     return JsonResponse(record(t),status=201)
 @require_http_methods(['GET','POST'])
 @transaction.atomic
@@ -82,7 +91,10 @@ def detail(request,pk):
         if status!=t.status:
             Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
             t.status=status;t.save(update_fields=['status'])
-        if body.strip():Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
+        if body.strip():
+            Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
+            notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
+        if 'status' in d or 'team' in d or 'assignee' in d:notify(t,request.user,'Ticket updated')
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
@@ -104,3 +116,24 @@ def insights(request):
     from django.db.models import Count
     q=scope(p)
     return JsonResponse({'total':q.count(),'by_status':list(q.values('status').annotate(count=Count('id'))),'by_team':list(q.values('team__name','status').annotate(count=Count('id'))),'by_assignee':list(q.values('assignee__username','status').annotate(count=Count('id')))})
+
+@require_http_methods(['GET','POST'])
+def sla_policies(request):
+    p=profile(request)
+    if not p or p.role!='admin':return JsonResponse({'error':'Forbidden'},status=403)
+    if request.method=='POST':
+        d=payload(request)
+        if set(d)!=set(DEFAULT_SLA) or any(type(v) is not int or not 1<=v<=8760 for v in d.values()):return JsonResponse({'error':'Invalid SLA hours'},status=400)
+        with transaction.atomic():
+            for priority,hours in d.items():SLAPolicy.objects.update_or_create(priority=priority,defaults={'hours':hours})
+    return JsonResponse({p:sla_for(p) for p in DEFAULT_SLA})
+@require_http_methods(['GET','POST'])
+def notifications(request):
+    p=profile(request)
+    if not p:return JsonResponse({'error':'Forbidden'},status=403)
+    q=Notification.objects.filter(recipient=request.user,ticket__in=scope(p))
+    if request.method=='POST':
+        d=payload(request)
+        if type(d.get('id')) is not int:return JsonResponse({'error':'Invalid notification'},status=400)
+        if not q.filter(pk=d['id']).update(read=True):return JsonResponse({'error':'Not found'},status=404)
+    return JsonResponse({'unread':q.filter(read=False).count(),'notifications':list(q.order_by('-created').values('id','ticket_id','message','created','read')[:100])})

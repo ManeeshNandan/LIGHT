@@ -49,3 +49,26 @@ class ScopeTests(TestCase):
         t.refresh_from_db()
         self.assertEqual(t.status,'open')
         self.assertIsNone(t.rating)
+
+    def test_sla_snapshot_and_notifications(self):
+        import json
+        from .models import ITTeam,SLAPolicy
+        dept=Department.objects.create(name='Ward')
+        team=ITTeam.objects.create(name='Infra')
+        u=get_user_model().objects.create_user(username='requester')
+        agent=get_user_model().objects.create_user(username='agent')
+        Profile.objects.create(user=u,department=dept)
+        Profile.objects.create(user=agent,department=dept,team=team,role='agent')
+        SLAPolicy.objects.create(priority='normal',hours=12)
+        self.client.force_login(u)
+        self.assertEqual(self.client.get('/api/sla/').status_code,403)
+        resp=self.client.post('/api/tickets/',json.dumps({'title':'Test','description':'Example','team':team.pk}),content_type='application/json')
+        self.assertEqual(resp.status_code,201)
+        self.assertEqual(Ticket.objects.get().sla_hours,12)
+        SLAPolicy.objects.filter(priority='normal').update(hours=6)
+        self.assertEqual(Ticket.objects.get().sla_hours,12)
+        self.client.force_login(agent)
+        data=self.client.get('/api/notifications/').json()
+        self.assertEqual(data['unread'],1)
+        self.client.post('/api/notifications/',json.dumps({'id':data['notifications'][0]['id']}),content_type='application/json')
+        self.assertEqual(self.client.get('/api/notifications/').json()['unread'],0)
