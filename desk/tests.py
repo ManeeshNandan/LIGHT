@@ -318,7 +318,8 @@ class ScopeTests(TestCase):
         self.client.force_login(u)
         self.assertEqual(post(rating=5).status_code,200)
         self.client.force_login(agent)
-        self.assertEqual(post(status='progress').status_code,200)
+        self.assertEqual(post(status='progress').status_code,400)
+        self.assertEqual(post(status='progress',reply='Issue recurred').status_code,200)
         t.refresh_from_db()
         self.assertIsNone(t.rating)
         self.assertIsNone(t.resolved_at)
@@ -664,3 +665,35 @@ class InternalAndReopenTests(TestCase):
         self.assertTrue(Notification.objects.filter(ticket=t,recipient=users['head'],message='Ticket reopened').exists())
         self.assertEqual(post(url,{'status':'open','reply':'More detail'}).status_code,200)
         self.assertEqual(ReopenEvent.objects.filter(ticket=t).count(),1)
+
+
+class ComplaintSpecificationTests(TestCase):
+    def test_required_specifications_and_snapshot(self):
+        import json
+        from .models import ITTeam,Category,CategoryField
+        dept=Department.objects.create(name='Spec15')
+        team=ITTeam.objects.create(name='Hardware15')
+        category=Category.objects.create(name='Hardware custom15')
+        field=CategoryField.objects.create(category=category,key='model_number',label='Model number',required=True)
+        CategoryField.objects.create(category=category,key='units',label='Units',field_type='number')
+        CategoryField.objects.create(category=category,key='device',label='Device',field_type='choice',options=['Desktop','Laptop'])
+        u=get_user_model().objects.create_user(username='spec15')
+        Profile.objects.create(user=u,department=dept)
+        self.client.force_login(u)
+        base={'title':'Faulty laptop','description':'Synthetic','team':team.pk,'category':category.pk}
+        def post(spec):return self.client.post('/api/tickets/',json.dumps(dict(base,specifications=spec)),content_type='application/json')
+        self.assertEqual(post({}).status_code,400)
+        self.assertEqual(post({'model_number':'M1','unknown':'x'}).status_code,400)
+        self.assertEqual(post({'model_number':'M1','units':True}).status_code,400)
+        self.assertEqual(post({'model_number':'M1','device':'Invalid'}).status_code,400)
+        result=post({'model_number':'M1','units':2,'device':'Laptop'})
+        self.assertEqual(result.status_code,201)
+        t=Ticket.objects.get(pk=result.json()['id'])
+        field.label='Renamed model';field.save()
+        self.assertEqual(t.specifications['model_number'],{'label':'Model number','value':'M1'})
+        self.assertEqual(self.client.get('/api/tickets/'+str(t.pk)+'/').json()['specifications']['units']['value'],2)
+        self.assertContains(self.client.get('/tickets/'+str(t.pk)+'/'),'Model number')
+        self.assertContains(self.client.get('/'),'specification-schema')
+    def test_default_hardware_fields_seeded(self):
+        from .models import CategoryField
+        self.assertTrue(CategoryField.objects.filter(category__name__iexact='Hardware',key='model_number',required=True).exists())

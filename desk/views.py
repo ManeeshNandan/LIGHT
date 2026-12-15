@@ -9,6 +9,7 @@ from django.db import transaction
 from django.db.models import Q
 from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox,TicketLink,StatusRestriction,ReopenEvent
 from .sla import snapshot, milestones
+from .specifications import validate_specifications
 
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
@@ -65,6 +66,8 @@ def tickets(request):
         if type(d['category']) is not int:return JsonResponse({'error':'Invalid category'},status=400)
         category=Category.objects.filter(pk=d['category'],active=True).first()
         if not category:return JsonResponse({'error':'Invalid category'},status=400)
+    try:specifications=validate_specifications(category,d.get('specifications',{}))
+    except ValueError as exc:return JsonResponse({'error':str(exc)},status=400)
     origin=d.get('origin','request')
     if origin not in ('request','self','monitoring','preventive'):return JsonResponse({'error':'Invalid ticket origin'},status=400)
     if origin!='request' and p.role not in ('agent','supervisor','manager','head','admin'):return JsonResponse({'error':'IT staff only'},status=403)
@@ -73,7 +76,7 @@ def tickets(request):
     if type(self_assign) is not bool:return JsonResponse({'error':'Invalid self-assignment flag'},status=400)
     if self_assign and (origin=='request' or p.role not in ('agent','supervisor','manager') or p.team_id!=target.pk):return JsonResponse({'error':'Self-assignment requires your own internal IT team'},status=403)
     hours,policy=snapshot(target,priority,sla_for(priority))
-    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=hours,attendance_policy=policy,origin=origin,assignee=request.user if self_assign else None,status='assigned' if self_assign else 'open')
+    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=hours,attendance_policy=policy,specifications=specifications,origin=origin,assignee=request.user if self_assign else None,status='assigned' if self_assign else 'open')
     if self_assign:Assignment.objects.create(ticket=t,actor=request.user,current=request.user)
     notify(t,request.user,'New ticket')
     return JsonResponse(record(t),status=201)
@@ -174,6 +177,7 @@ def detail(request,pk):
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
+    data['specifications']=t.specifications
     data['reopen_history']=list(t.reopen_events.order_by('created').values('previous_status','reason','previous_resolution','previous_resolved_at','created'))
     data['related_tickets']=[{'id':str(row.pk),'reference':row.reference,'title':row.title,'status':row.status} for row in related_tickets(p,t)[:100]]
     if p.role!='employee':data['dependencies']=list(t.dependencies.order_by('created').values('id','kind','responsible','reason','due_at','completed_at','completion_notes'))

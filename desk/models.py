@@ -55,6 +55,7 @@ class Ticket(models.Model):
     attendance_policy=models.JSONField(default=dict,blank=True)
     origin=models.CharField(max_length=16,choices=[('request','Employee request'),('self','IT self-reported'),('monitoring','Proactive monitoring'),('preventive','Preventive work')],default='request')
     reopen_count=models.PositiveIntegerField(default=0)
+    specifications=models.JSONField(default=dict,blank=True)
     @property
     def reference(self):return 'LGT-'+self.id.hex.upper()
     class Meta:
@@ -208,3 +209,24 @@ class ReopenEvent(models.Model):
     previous_resolution=models.TextField(blank=True)
     previous_resolved_at=models.DateTimeField(null=True,blank=True)
     created=models.DateTimeField(auto_now_add=True)
+
+class CategoryField(models.Model):
+    category=models.ForeignKey(Category,on_delete=models.PROTECT,related_name='specification_fields')
+    key=models.SlugField(max_length=60)
+    label=models.CharField(max_length=120)
+    field_type=models.CharField(max_length=12,choices=[('text','Text'),('number','Non-negative integer'),('choice','Choice')],default='text')
+    options=models.JSONField(default=list,blank=True)
+    required=models.BooleanField(default=False)
+    active=models.BooleanField(default=True)
+    position=models.PositiveSmallIntegerField(default=0)
+    class Meta:
+        ordering=['position','pk']
+        constraints=[models.UniqueConstraint(fields=['category','key'],name='desk_category_field_key')]
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if self.field_type=='choice':
+            if not isinstance(self.options,list) or not 1<=len(self.options)<=50 or not all(isinstance(x,str) and x.strip() and len(x)<=120 for x in self.options) or len(set(self.options))!=len(self.options):
+                raise ValidationError({'options':'Use a JSON list of 1–50 unique nonempty strings, each up to 120 characters.'})
+        elif self.options:
+            raise ValidationError({'options':'Only choice fields have options.'})
+    def __str__(self):return str(self.category)+' / '+self.label

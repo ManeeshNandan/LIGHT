@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.5.0 — Complaint specifications
+- Configurable category fields, seeded technical categories, dynamic form, validated historical snapshots.
+- Update reopening regression test for mandatory reason policy.
+
 ## 1.4.0 — Internal IT tickets and reopening
 - Internal ticket origins, own-team self-assignment, employee visibility protection, reopening history and notifications.
 

@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate,TicketLink,StatusRestriction,TeamSLAPolicy,SLAEscalation,TicketDependency,DependencyFollowup,ReopenEvent
+from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate,TicketLink,StatusRestriction,TeamSLAPolicy,SLAEscalation,TicketDependency,DependencyFollowup,ReopenEvent,CategoryField
 admin.site.register([Department,Profile,Ticket,Reply,ITTeam,SLAPolicy,Branding,Category])
 @admin.register(Audit,Transfer,Assignment)
 class AuditAdmin(admin.ModelAdmin):
@@ -38,3 +38,9 @@ admin.site.register(TicketDependency,AuditAdmin)
 admin.site.register(DependencyFollowup,AuditAdmin)
 
 admin.site.register(ReopenEvent,AuditAdmin)
+
+@admin.register(CategoryField)
+class CategoryFieldAdmin(admin.ModelAdmin):
+    list_display=('category','key','label','field_type','required','active','position')
+    list_filter=('category','field_type','active','required')
+    search_fields=('key','label')

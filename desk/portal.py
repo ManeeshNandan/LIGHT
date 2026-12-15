@@ -18,6 +18,7 @@ from django.views.decorators.cache import never_cache
 from .models import Branding
 from .views import profile, scope, related_tickets, allowed_status
 from .sla import milestones
+from .specifications import field_schema
 class EmployeeLogin(LoginView):
     template_name='desk/login.html'
     redirect_authenticated_user=False
@@ -144,7 +145,7 @@ def workspace(request):
     if status in Ticket.Status.values:q=q.filter(status=status)
     page=Paginator(q.select_related('department','team','category','assignee').order_by('-created','pk'),25).get_page(request.GET.get('page'))
     params=request.GET.copy();params.pop('page',None)
-    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'selected_priority':priority,'bulk_members':Profile.objects.filter(user__is_active=True,role__in=['agent','manager','supervisor']).filter(Q(team_id=p.team_id) if p.role in ('manager','supervisor') else Q()).select_related('user','team') if p.role in ('manager','supervisor','head','admin') else Profile.objects.none(),'priorities':['low','normal','high','critical'],'ticket_templates':list(TicketTemplate.objects.filter(active=True,team__active=True).filter(Q(category__isnull=True)|Q(category__active=True)).order_by('name').values('id','name','subject','description','team_id','category_id')[:100]),'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
+    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'selected_priority':priority,'specification_schema':field_schema(),'bulk_members':Profile.objects.filter(user__is_active=True,role__in=['agent','manager','supervisor']).filter(Q(team_id=p.team_id) if p.role in ('manager','supervisor') else Q()).select_related('user','team') if p.role in ('manager','supervisor','head','admin') else Profile.objects.none(),'priorities':['low','normal','high','critical'],'ticket_templates':list(TicketTemplate.objects.filter(active=True,team__active=True).filter(Q(category__isnull=True)|Q(category__active=True)).order_by('name').values('id','name','subject','description','team_id','category_id')[:100]),'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
 @never_cache
 @login_required(login_url='/login/')
 def ticket_page(request,pk):
