@@ -166,6 +166,11 @@ def inbox(request):
     if not p:return HttpResponseForbidden()
     q=Notification.objects.filter(recipient=request.user,ticket__in=scope(p))
     if request.method=='POST':
+        if request.POST.get('preferences')=='1':
+            p.email_notifications=request.POST.get('email')=='on'
+            p.browser_notifications=request.POST.get('browser')=='on'
+            p.save(update_fields=['email_notifications','browser_notifications'])
+            return redirect('inbox')
         if request.POST.get('all')=='1':q.filter(read=False).update(read=True)
         else:
             nid=request.POST.get('id','')
@@ -173,4 +178,7 @@ def inbox(request):
             get_object_or_404(q,pk=nid)
             q.filter(pk=nid).update(read=True)
         return redirect('inbox')
-    return render(request,'desk/inbox.html',{'profile':p,'brand':Branding.objects.filter(pk=1).first(),'unread':q.filter(read=False).count(),'notifications':Paginator(q.select_related('ticket').order_by('-created','pk'),25).get_page(request.GET.get('page'))})
+    unread=q.filter(read=False).count()
+    unread_only=request.GET.get('filter')=='unread'
+    if unread_only:q=q.filter(read=False)
+    return render(request,'desk/inbox.html',{'profile':p,'brand':Branding.objects.filter(pk=1).first(),'unread':unread,'unread_only':unread_only,'notifications':Paginator(q.select_related('ticket').order_by('-created','pk'),25).get_page(request.GET.get('page'))})

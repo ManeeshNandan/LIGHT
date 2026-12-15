@@ -19,6 +19,17 @@ def escalate(t,now):
     # Caller owns ticket row lock. Preserve original deadlines on transfer.
     for milestone,due,completed in milestones(t):
         if completed is not None:continue
+        # One advance warning per milestone; never send a warning after breach.
+        lead=min(15,max(1,int((due-t.created).total_seconds()/60)//3))
+        if due-timedelta(minutes=lead)<=now<due and t.team_id:
+            recipients=Profile.objects.filter(team_id=t.team_id,role__in=['agent','supervisor'],user__is_active=True)
+            if t.assignee_id:recipients=recipients.filter(Q(user_id=t.assignee_id)|Q(role='supervisor'))
+            if recipients.exists():
+                event,created=SLAEscalation.objects.get_or_create(ticket=t,milestone=milestone,level='warning')
+                if created:
+                    for p in recipients:
+                        n=Notification.objects.create(recipient=p.user,ticket=t,message=milestone.title()+' SLA approaching')
+                        if settings.LIGHT_EMAIL_ENABLED and p.email_notifications:EmailOutbox.objects.create(notification=n)
         for role,delay in [('supervisor',0),('manager',t.attendance_policy['manager']),('head',t.attendance_policy['head']),('cio',t.attendance_policy['cio'])]:
             if now<due+timedelta(minutes=delay):continue
             q=Q(role=role)
@@ -31,6 +42,6 @@ def escalate(t,now):
             if not created:continue
             for uid in recipients:
                 n=Notification.objects.create(recipient_id=uid,ticket=t,message=milestone.title()+' SLA exceeded — '+role)
-                if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+                if settings.LIGHT_EMAIL_ENABLED and Profile.objects.filter(user_id=uid,email_notifications=True).exists():EmailOutbox.objects.create(notification=n)
             if not t.escalated_at:
                 t.escalated_at=now;t.save(update_fields=['escalated_at'])

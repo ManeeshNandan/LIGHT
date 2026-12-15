@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.6.0 — Notification centre
+- Unread counter polling, inbox filtering, per-user channel preferences, opt-in foreground-session browser alerts and deduplicated SLA warnings.
+
 ## 1.5.0 — Complaint specifications
 - Configurable category fields, seeded technical categories, dynamic form, validated historical snapshots.
 - Update reopening regression test for mandatory reason policy.

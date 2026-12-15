@@ -697,3 +697,46 @@ class ComplaintSpecificationTests(TestCase):
     def test_default_hardware_fields_seeded(self):
         from .models import CategoryField
         self.assertTrue(CategoryField.objects.filter(category__name__iexact='Hardware',key='model_number',required=True).exists())
+
+
+class NotificationPreferencesTests(TestCase):
+    def test_preferences_scope_and_read_all(self):
+        import json
+        from .models import Notification
+        d=Department.objects.create(name='Notice16')
+        other=Department.objects.create(name='Private16')
+        u=get_user_model().objects.create_user(username='notice16')
+        Profile.objects.create(user=u,department=d)
+        a=Ticket.objects.create(title='Visible',description='Synthetic',department=d,creator=u)
+        b=Ticket.objects.create(title='Private',description='Synthetic',department=other,creator=u)
+        n=Notification.objects.create(recipient=u,ticket=a,message='Visible')
+        hidden=Notification.objects.create(recipient=u,ticket=b,message='Private')
+        self.client.force_login(u)
+        self.assertEqual(self.client.post('/notifications/',{'preferences':'1','browser':'on'}).status_code,302)
+        u.profile.refresh_from_db()
+        self.assertFalse(u.profile.email_notifications)
+        self.assertTrue(u.profile.browser_notifications)
+        response=self.client.get('/api/notifications/')
+        self.assertEqual(response.json()['unread'],1)
+        self.assertIn('no-store',response.headers['Cache-Control'])
+        self.assertEqual(self.client.post('/api/notifications/',json.dumps({'all':True}),content_type='application/json').json()['unread'],0)
+        n.refresh_from_db();hidden.refresh_from_db()
+        self.assertTrue(n.read);self.assertFalse(hidden.read)
+        self.assertEqual(self.client.get('/notifications/?filter=unread').status_code,200)
+
+    def test_advance_sla_warning_deduplicated(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.core.management import call_command
+        from django.test import override_settings
+        from .models import ITTeam,Notification,SLAEscalation
+        d=Department.objects.create(name='Warn16')
+        team=ITTeam.objects.create(name='Warn team16')
+        u=get_user_model().objects.create_user(username='warn16')
+        Profile.objects.create(user=u,department=d,team=team,role='agent')
+        t=Ticket.objects.create(title='Warning',description='Synthetic',department=d,team=team,creator=u,assignee=u,sla_hours=2,attendance_policy={'ack':5,'attend':15,'manager':15,'head':30,'cio':60})
+        Ticket.objects.filter(pk=t.pk).update(created=timezone.now()-timedelta(minutes=12),acknowledged_at=timezone.now()-timedelta(minutes=11))
+        with override_settings(LIGHT_EMAIL_ENABLED=False):
+            call_command('process_ticket_jobs');call_command('process_ticket_jobs')
+        self.assertEqual(Notification.objects.filter(ticket=t,recipient=u,message='Attendance SLA approaching').count(),1)
+        self.assertEqual(SLAEscalation.objects.filter(ticket=t,milestone='attendance',level='warning').count(),1)

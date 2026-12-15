@@ -14,6 +14,8 @@ class Profile(models.Model):
     user=models.OneToOneField(settings.AUTH_USER_MODEL,on_delete=models.CASCADE)
     department=models.ForeignKey(Department,on_delete=models.PROTECT)
     team=models.ForeignKey(ITTeam,on_delete=models.PROTECT,null=True,blank=True)
+    email_notifications=models.BooleanField(default=True)
+    browser_notifications=models.BooleanField(default=False)
     role=models.CharField(max_length=12,choices=[('employee','Employee'),('agent','IT Agent'),('manager','IT Manager'),('supervisor','IT Supervisor'),('head','IT Head'),('cio','CIO'),('admin','IT Admin')],default='employee')
 class SLAPolicy(models.Model):
     priority=models.CharField(max_length=12,unique=True,choices=[(p,p.title()) for p in ('low','normal','high','critical')])

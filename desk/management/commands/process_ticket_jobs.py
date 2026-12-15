@@ -25,7 +25,7 @@ class Command(BaseCommand):
                 if t.team_id:recipients=recipients | Profile.objects.filter(team=t.team,role__in=['manager','supervisor'],user__is_active=True)
                 for p in recipients.distinct():
                     n=Notification.objects.create(recipient=p.user,ticket=t,message='Resolution SLA exceeded')
-                    if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+                    if settings.LIGHT_EMAIL_ENABLED and p.email_notifications:EmailOutbox.objects.create(notification=n)
                 t.escalated_at=now;t.save(update_fields=['escalated_at'])
         # Lock ticket first, matching dependency_action lock order.
         for tid in TicketDependency.objects.filter(completed_at__isnull=True,reminded_at__isnull=True,due_at__lte=now).values_list('ticket_id',flat=True).distinct().iterator():
@@ -36,7 +36,7 @@ class Command(BaseCommand):
                     recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['head','admin'])|Q(team_id=t.team_id,role__in=['agent','manager','supervisor'],team_id__isnull=False))
                     for p in recipients:
                         n=Notification.objects.create(recipient=p.user,ticket=t,message='Dependency follow-up overdue')
-                        if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+                        if settings.LIGHT_EMAIL_ENABLED and p.email_notifications:EmailOutbox.objects.create(notification=n)
                     item.reminded_at=now;item.save(update_fields=['reminded_at'])
         if not settings.LIGHT_EMAIL_ENABLED:return
         for pk in list(EmailOutbox.objects.filter(state='queued',next_attempt__lte=now).order_by('next_attempt').values_list('pk',flat=True)[:50]):
@@ -45,7 +45,7 @@ class Command(BaseCommand):
                 if not job:continue
                 n=job.notification
                 p=Profile.objects.filter(user=n.recipient,user__is_active=True).first()
-                if not p or not p.user.email or not scope(p).filter(pk=n.ticket_id).exists():
+                if not p or not p.email_notifications or not p.user.email or not scope(p).filter(pk=n.ticket_id).exists():
                     job.state='cancelled';job.save(update_fields=['state']);continue
                 job.attempts+=1
                 try:

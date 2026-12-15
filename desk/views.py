@@ -10,6 +10,7 @@ from django.db.models import Q
 from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox,TicketLink,StatusRestriction,ReopenEvent
 from .sla import snapshot, milestones
 from .specifications import validate_specifications
+from django.views.decorators.cache import never_cache
 
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
@@ -34,7 +35,7 @@ def notify(t,actor,message,internal=False):
     for i in ids:
         n=Notification.objects.create(recipient_id=i,ticket=t,message=message)
         from django.conf import settings
-        if settings.LIGHT_EMAIL_ENABLED and not internal:EmailOutbox.objects.create(notification=n)
+        if settings.LIGHT_EMAIL_ENABLED and not internal and Profile.objects.filter(user_id=i,email_notifications=True).exists():EmailOutbox.objects.create(notification=n)
 def allowed_status(previous,current):
     return previous==current or not StatusRestriction.objects.filter(previous=previous,current=current).exists()
 
@@ -218,15 +219,18 @@ def sla_policies(request):
             for priority,hours in d.items():SLAPolicy.objects.update_or_create(priority=priority,defaults={'hours':hours})
     return JsonResponse({p:sla_for(p) for p in DEFAULT_SLA})
 @require_http_methods(['GET','POST'])
+@never_cache
 def notifications(request):
     p=profile(request)
     if not p:return JsonResponse({'error':'Forbidden'},status=403)
     q=Notification.objects.filter(recipient=request.user,ticket__in=scope(p))
     if request.method=='POST':
         d=payload(request)
-        if type(d.get('id')) is not int:return JsonResponse({'error':'Invalid notification'},status=400)
-        if not q.filter(pk=d['id']).update(read=True):return JsonResponse({'error':'Not found'},status=404)
-    return JsonResponse({'unread':q.filter(read=False).count(),'notifications':list(q.order_by('-created').values('id','ticket_id','message','created','read')[:100])})
+        if d.get('all') is True:q.filter(read=False).update(read=True)
+        else:
+            if type(d.get('id')) is not int:return JsonResponse({'error':'Invalid notification'},status=400)
+            if not q.filter(pk=d['id']).update(read=True):return JsonResponse({'error':'Not found'},status=404)
+    return JsonResponse({'unread':q.filter(read=False).count(),'browser_enabled':p.browser_notifications,'notifications':list(q.order_by('-created','-pk').values('id','ticket_id','message','created','read')[:100])})
 
 @require_http_methods(['POST'])
 def upload_attachment(request,pk):
