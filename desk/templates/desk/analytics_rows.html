@@ -1,0 +1,1 @@
+<section class="card"><h3>{{ title }}</h3>{% for row in rows %}<div class="analytics-row"><span>{{ row.normalized }}</span><progress max="{{ rows.0.count }}" value="{{ row.count }}"></progress><b>{{ row.count }}</b></div>{% empty %}<p>No repeated values in this period.</p>{% endfor %}</section>

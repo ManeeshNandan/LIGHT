@@ -740,3 +740,40 @@ class NotificationPreferencesTests(TestCase):
             call_command('process_ticket_jobs');call_command('process_ticket_jobs')
         self.assertEqual(Notification.objects.filter(ticket=t,recipient=u,message='Attendance SLA approaching').count(),1)
         self.assertEqual(SLAEscalation.objects.filter(ticket=t,milestone='attendance',level='warning').count(),1)
+
+
+class ManagementAnalyticsTests(TestCase):
+    def test_scoped_backlog_and_recurring_specifications(self):
+        from .models import ITTeam
+        from django.utils import timezone
+        from datetime import timedelta
+        d=Department.objects.create(name='Ward17')
+        other=Department.objects.create(name='Private17')
+        team=ITTeam.objects.create(name='Infra17')
+        sap=ITTeam.objects.create(name='SAP17')
+        users={}
+        for role,assigned in [('employee',None),('supervisor',team),('head',None),('cio',None)]:
+            u=get_user_model().objects.create_user(username='analytics17-'+role)
+            Profile.objects.create(user=u,department=d,team=assigned,role=role);users[role]=u
+        for i in range(2):
+            Ticket.objects.create(title='Printer issue',description='Synthetic',department=d,team=team,creator=users['employee'],assignee=users['supervisor'],status='hold' if i else 'open',specifications={'model_number':{'label':'Model','value':' Model-X ' if i else 'model-x'}})
+        Ticket.objects.create(title='Private issue',description='Synthetic',department=other,team=sap,creator=users['employee'])
+        Ticket.objects.create(title='Completed',description='Synthetic',department=d,team=team,creator=users['employee'],status='resolved')
+        Ticket.objects.create(title='Internal preventive',description='Synthetic',department=d,team=team,creator=users['supervisor'],origin='preventive')
+        self.client.force_login(users['employee'])
+        self.assertEqual(self.client.get('/analytics/').status_code,403)
+        self.client.force_login(users['supervisor'])
+        response=self.client.get('/analytics/')
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.context['summary']['total'],3)
+        self.assertEqual(response.context['summary']['hold'],1)
+        self.assertEqual(response.context['models'],[{'normalized':'model-x','count':2}])
+        self.assertNotContains(response,'Private issue')
+        response=self.client.get('/analytics/',{'dimension':'team','key':sap.pk})
+        self.assertEqual(response.context['page'].paginator.count,0)
+        self.client.force_login(users['head'])
+        self.assertEqual(self.client.get('/analytics/').context['summary']['total'],4)
+        response=self.client.get('/analytics/',{'dimension':'department','key':other.pk})
+        self.assertEqual(response.context['page'].paginator.count,1)
+        self.client.force_login(users['cio'])
+        self.assertEqual(self.client.get('/analytics/').status_code,200)

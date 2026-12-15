@@ -172,7 +172,7 @@ def detail(request,pk):
             from django.conf import settings
             for uid in Profile.objects.filter(role='head',user__is_active=True).exclude(user=request.user).values_list('user_id',flat=True):
                 n=Notification.objects.create(recipient_id=uid,ticket=t,message='Ticket reopened')
-                if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+                if settings.LIGHT_EMAIL_ENABLED and Profile.objects.filter(user_id=n.recipient_id,email_notifications=True).exists():EmailOutbox.objects.create(notification=n)
         if changed or body.strip() or 'rating' in d:
             t.revision+=1;t.save(update_fields=['revision'])
     replies=t.replies.all()
@@ -345,7 +345,7 @@ def bulk_tickets(request):
             from django.conf import settings
             for member in recipients:
                 n=Notification.objects.create(recipient=member.user,ticket=t,message='Manager escalated ticket')
-                if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+                if settings.LIGHT_EMAIL_ENABLED and Profile.objects.filter(user_id=n.recipient_id,email_notifications=True).exists():EmailOutbox.objects.create(notification=n)
         t.revision+=1;t.save(update_fields=['revision'])
         changed+=1
     return JsonResponse({'changed':changed,'selected':len(rows)})

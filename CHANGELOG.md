@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.0 — Management analytics
+- Live pending workload by technician, department and team, scoped drill-down, resolution-overdue and dependency counts, recurring category and specification analytics.
+- Apply notification email opt-out consistently at escalation queue creation.
+
 ## 1.6.0 — Notification centre
 - Unread counter polling, inbox filtering, per-user channel preferences, opt-in foreground-session browser alerts and deduplicated SLA warnings.
 
