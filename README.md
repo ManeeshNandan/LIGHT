@@ -1,4 +1,4 @@
-# ⚡ LIGHT
+# ⚡ LIGHT v2.0
 
 **Powering better support.** A mobile-friendly, white-label IT ticketing application built with Django.
 
@@ -16,6 +16,8 @@ LIGHT connects requesting departments to internal IT teams such as Infrastructur
 | Employee | Department tickets, replies, attachments, feedback |
 | IT technician | Team queue, public replies, private notes, status and transfers |
 | IT manager | Team performance, assignment, bulk actions and escalation |
+| IT supervisor | Own-team assignment, daily workload and escalation |
+| IT Head | Cross-team operational ticket management and analytics |
 | CIO | Read-only organization-wide analytics |
 | IT administrator | Directory, branding, policies and templates |
 
@@ -25,12 +27,16 @@ LIGHT connects requesting departments to internal IT teams such as Infrastructur
 - Customizable charts, ticket aging, SLA, satisfaction and monthly throughput.
 - Ticket history, closure reasons, common-issue and response templates.
 - Scoped duplicate suggestions and atomic bulk operations.
-- Persistent email outbox and scheduled SLA escalation.
+- Team-specific acknowledgement, attendance and resolution SLA policies with advance reminders and staged escalation.
+- Internal IT tickets, hold reasons, vendor dependencies, follow-ups and reopening history.
+- Dynamic hardware, software, network, SAP and HIS specifications with mandatory field validation.
+- Pending-ticket drill-downs by team, requesting department and technician; recurring model, asset and application analytics.
+- Personal notification preferences, unread counts and persistent email outbox.
 - PostgreSQL and SQLite CI, committed migrations and dependency auditing.
 
 ## Try the demo
 
-The GitHub Pages preview is a separate, fictional browser application using local storage. Use 1001 for an employee, 9101 for an Infrastructure manager, 9900 for CIO or 9002 for admin. Never enter real employee or patient information. Bulk operations and server administration require Django.
+The GitHub Pages preview is a separate, fictional browser application using local storage. Use 1001 for an employee, 9001 for an Infrastructure technician, 9101 for an Infrastructure manager, 9201 for an Infrastructure supervisor, 9800 for IT Head, 9900 for CIO or 9002 for admin. Never enter real employee or patient information. Bulk operations and server administration require Django.
 
 ## Local installation
 
@@ -100,4 +106,7 @@ The Django sidebar includes Pending & complaint analytics for supervisors, manag
 All five v1.7 workflows passed: [database CI](https://github.com/ManeeshNandan/LIGHT/actions/runs/49502600392), [dependency audit](https://github.com/ManeeshNandan/LIGHT/actions/runs/49502600327), [recovery](https://github.com/ManeeshNandan/LIGHT/actions/runs/49502600293), [browser](https://github.com/ManeeshNandan/LIGHT/actions/runs/49502600272), [Pages](https://github.com/ManeeshNandan/LIGHT/actions/runs/49502600319). v1.8 adds a cross-feature request-to-reopening regression, guards teamless escalation recipients and malformed dependency types, reduces recipient preference queries and extends the synthetic benchmark to the management analytics page. No schema migration. The static demo explicitly labels backend-only functionality. See RELEASE_CHECKLIST.md for open production gates.
 
 ## v1.9 — Browser experience
-The local demo now simulates internal ticket origins, dynamic specifications, acknowledgement/attendance, hold reasons, dependency completion and reopening counts. These are browser-local simulations, not server-side permissions or a live SLA engine. New CI browser coverage exercises actual Django login, hardware ticket creation, attendance, hold and management analytics and captures screenshots. v1.8 passed all five workflows, with 40 PostgreSQL tests and 10,000-row benchmark averages of 104.4 ms (dashboard, 29 queries) and 125.5 ms (analytics, 19 queries). New v1.9 checks pending.
+The local demo now simulates internal ticket origins, dynamic specifications, acknowledgement/attendance, hold reasons, dependency completion and reopening counts. These are browser-local simulations, not server-side permissions or a live SLA engine. New CI browser coverage exercises actual Django login, hardware ticket creation, attendance, hold and management analytics and captures screenshots. v1.8 passed all five workflows, with 40 PostgreSQL tests and 10,000-row benchmark averages of 104.4 ms (dashboard, 29 queries) and 125.5 ms (analytics, 19 queries). All five v1.9 workflows subsequently passed, including real Django and static-demo browser tests.
+
+## v2.0 — Release build
+This build freezes the qualified v1.9 feature set and updates deployment and release documentation. No new database migration is introduced. [Release notes](RELEASE_NOTES.md) · [Acceptance checklist](RELEASE_CHECKLIST.md) · [v1.9 verified screenshot artifact](https://github.com/ManeeshNandan/LIGHT/actions/runs/49503249279/artifacts/16859933693) (GitHub retention applies; screenshot contents not visually reviewed). Exact v2.0 CI and production acceptance are separate gates; this is not a production certification.

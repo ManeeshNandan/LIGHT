@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.0.0 — Release build
+- Freeze the qualified v1.9 feature set, update demo cache/version and consolidate release and deployment guidance.
+- Record successful v1.9 database, recovery, dependency, browser and Pages workflows.
+- No schema or ticket workflow changes. Exact-build qualification and environment acceptance remain required.
+
 ## 1.9.0 — Browser experience
 - Extend local demo workflow and add real Django browser regression and screenshot capture.
 

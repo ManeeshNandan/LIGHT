@@ -39,3 +39,11 @@ Back up PostgreSQL and test the backup restoration before changing the deployed 
 
 ## Environment file
 For a single local or server installation, copy `.env.example` to the project-root `.env`, restrict permissions to the service account (0600), and edit the values. Use `DJANGO_DEBUG=0`, explicit allowed hosts, PostgreSQL and Redis in production. Alternatively retain the existing systemd `/etc/light/light.env` configuration; systemd exports variables which take precedence over project `.env`. Avoid conflicting copies of the same values. Do not put `.env` in a public web root or Git. PostgreSQL CLI commands do not automatically read the Django dotenv file; supply their connection parameters separately through a secure mechanism.
+
+## v2.0 upgrade and acceptance
+1. Back up the database and current code revision; test restoration separately. Preserve your existing .env or authoritative systemd environment file.
+2. Upgrade in staging: install requirements plus gunicorn and redis, inspect `python manage.py migrate --plan`, apply `python manage.py migrate`, collect static files, and run production preflight checks. v2.0 adds no migration, but earlier versions may have pending migrations through 0011_notification_preferences.
+3. Configure actual IT teams, category fields, supervisors, IT Head and team/priority SLA policies in Django admin. Default SLA examples are not organizational commitments.
+4. Verify one complete hardware ticket lifecycle, including role restrictions, attendance, hold, vendor dependency, resolution and reopening. Verify internal tickets are invisible to employee accounts.
+5. Enable the existing minute-scheduled jobs service and verify escalation and real SMTP delivery in staging. In-app notifications remain enabled even without SMTP.
+6. Restart services after reviewing deployment changes. Validate HTTPS, Redis, physical mobile access, backup recovery, representative load and VAPT before production rollout. Roll back code and restore a verified compatible database backup if schema incompatibility requires it.

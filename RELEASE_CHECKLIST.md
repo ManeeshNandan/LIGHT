@@ -47,8 +47,8 @@ Do not represent a passed CI workflow as production certification.
 
 ## v1.8 qualification
 - [x] All five v1.7 workflows passed on 11fb4ad162e86750f40d24c596f5dd9d91ea4468
-- [ ] Exact v1.8 commit database, recovery, browser and dependency checks
-- [ ] Inspect dashboard and analytics benchmark results
+- [x] Exact v1.8 commit database, recovery, browser and dependency checks
+- [x] Inspect dashboard and analytics benchmark results (v1.8: 104.4 ms dashboard, 125.5 ms analytics averages, 10,000 synthetic tickets)
 - [ ] Physical browser and real Django UI acceptance for v1.1–v1.7 features
 - [ ] Production SMTP, business SLA policies, authentication, representative load and VAPT
 - [ ] Publish release tag after acceptance
@@ -56,5 +56,13 @@ Do not represent a passed CI workflow as production certification.
 ## v1.9
 - [x] v1.8 all five workflows passed; PostgreSQL 40 tests
 - [x] Inspect v1.8 dashboard and analytics benchmark
-- [ ] Verify v1.9 static and Django browser workflows
+- [x] Verify v1.9 static and Django browser workflows (run 49503249279)
 - [ ] Inspect screenshot artifacts and complete production acceptance
+
+## v2.0 release build
+- [x] All five v1.9 workflows successful on 3e7a16aa837b536c45dee05997deb745a6c93df4
+- [x] Verify screenshot artifact exists (16859933693)
+- [ ] Visually inspect screenshots and approve UI on physical devices
+- [ ] Exact v2.0 commit CI and Pages checks
+- [ ] Complete environment-specific production acceptance above
+- [ ] Publish approved v2.0.0 tag and release notes

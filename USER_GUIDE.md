@@ -17,3 +17,6 @@ Use Django admin to configure departments, profiles, IT teams, categories, SLA t
 
 ## IT Supervisor and IT Head
 Supervisors manage daily queues, assignments, bulk actions and escalations within their team. The IT Head has operational authority across teams, including ticket updates and reports, without access to system administration. CIO remains read-only. System administrators create Head accounts in Django administration and assign supervisors to active IT teams.
+
+## v2.0 operational workflow
+Employees choose a complaint category, fill its required technical fields and submit to the responsible IT team. Supervisors assign work; technicians explicitly acknowledge and start attendance. Hold requires a public reason, and pending dependencies must be completed before resolution. Reopening requires a public reason and preserves history. IT staff can create private own-team tickets and use self-assignment; IT Head and admin can create internal tickets across teams. Leadership users can open Pending & complaint analytics from the sidebar. Email and browser preferences are in Notifications. The Pages demo is fictional and does not execute the server scheduler.
