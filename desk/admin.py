@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate,TicketLink,StatusRestriction,TeamSLAPolicy,SLAEscalation
+from .models import Department,Profile,Ticket,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Branding,Category,EmailOutbox,TicketTemplate,ReplyTemplate,TicketLink,StatusRestriction,TeamSLAPolicy,SLAEscalation,TicketDependency,DependencyFollowup
 admin.site.register([Department,Profile,Ticket,Reply,ITTeam,SLAPolicy,Branding,Category])
 @admin.register(Audit,Transfer,Assignment)
 class AuditAdmin(admin.ModelAdmin):
@@ -33,3 +33,6 @@ class TeamSLAAdmin(admin.ModelAdmin):
 @admin.register(SLAEscalation)
 class SLAEventAdmin(AuditAdmin):
     list_display=('ticket','milestone','level','created')
+
+admin.site.register(TicketDependency,AuditAdmin)
+admin.site.register(DependencyFollowup,AuditAdmin)

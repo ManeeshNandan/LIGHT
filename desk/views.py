@@ -97,6 +97,8 @@ def detail(request,pk):
         if not isinstance(reason,str) or len(reason)>2000:return JsonResponse({'error':'Invalid resolution reason'},status=400)
         if 'resolution_reason' in d and not manage:return JsonResponse({'error':'Forbidden'},status=403)
         if status!=t.status and status in ('resolved','closed') and not reason.strip():return JsonResponse({'error':'Resolution or closure reason required'},status=400)
+        if status=='hold' and t.status!='hold' and (not manage or not body.strip() or internal):return JsonResponse({'error':'A public hold reason is required'},status=400)
+        if status in ('resolved','closed') and status!=t.status and t.dependencies.filter(completed_at__isnull=True).exists():return JsonResponse({'error':'Complete outstanding dependencies before resolution'},status=400)
         target=t.team
         if 'team' in d:
             if type(d['team']) is not int:return JsonResponse({'error':'Invalid team'},status=400)
@@ -148,13 +150,15 @@ def detail(request,pk):
                 t.first_response_at=timezone.now();t.save(update_fields=['first_response_at'])
             Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
             notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
-        if changed:notify(t,request.user,'Ticket updated')
+        if changed:notify(t,request.user,'Ticket placed on hold' if status=='hold' else 'Ticket updated')
         if changed or body.strip() or 'rating' in d:
             t.revision+=1;t.save(update_fields=['revision'])
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
     data['related_tickets']=[{'id':str(row.pk),'reference':row.reference,'title':row.title,'status':row.status} for row in related_tickets(p,t)[:100]]
+    if p.role!='employee':data['dependencies']=list(t.dependencies.order_by('created').values('id','kind','responsible','reason','due_at','completed_at','completion_notes'))
+    else:data['pending_dependencies']=t.dependencies.filter(completed_at__isnull=True).count()
     data['attachments']=list(t.attachments.order_by('created').values('id','name','size','created'))
     if p.role!='employee':
         data['transfers']=list(t.transfers.order_by('created').values('previous__name','current__name','actor__username','created'))

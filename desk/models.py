@@ -29,6 +29,7 @@ class Ticket(models.Model):
         ASSIGNED='assigned','Assigned'
         PROGRESS='progress','In progress'
         WAITING='waiting','Waiting'
+        HOLD='hold','On hold'
         RESOLVED='resolved','Resolved'
         CLOSED='closed','Closed'
     id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
@@ -174,3 +175,25 @@ class SLAEscalation(models.Model):
     created=models.DateTimeField(auto_now_add=True)
     class Meta:
         constraints=[models.UniqueConstraint(fields=['ticket','milestone','level'],name='desk_sla_event_unique')]
+
+class TicketDependency(models.Model):
+    TYPES=[('vendor','External vendor'),('team','Internal IT team'),('parts','Spare parts'),('approval','Approval'),('user','User availability'),('other','Other')]
+    ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='dependencies')
+    kind=models.CharField(max_length=12,choices=TYPES)
+    responsible=models.CharField(max_length=150)
+    reason=models.TextField()
+    due_at=models.DateTimeField()
+    created_by=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,related_name='+')
+    created=models.DateTimeField(auto_now_add=True)
+    completed_at=models.DateTimeField(null=True,blank=True)
+    completed_by=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT,null=True,blank=True,related_name='+')
+    completion_notes=models.TextField(blank=True)
+    reminded_at=models.DateTimeField(null=True,blank=True)
+    class Meta:
+        indexes=[models.Index(fields=['completed_at','due_at'],name='desk_dep_due_idx')]
+
+class DependencyFollowup(models.Model):
+    dependency=models.ForeignKey(TicketDependency,on_delete=models.PROTECT,related_name='followups')
+    actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    notes=models.TextField()
+    created=models.DateTimeField(auto_now_add=True)

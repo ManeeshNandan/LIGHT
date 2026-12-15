@@ -4,7 +4,8 @@ from django.core.management.base import BaseCommand
 from django.core.mail import send_mail
 from django.db import transaction
 from django.utils import timezone
-from desk.models import EmailOutbox, Ticket, Profile, Notification
+from desk.models import EmailOutbox, Ticket, Profile, Notification, TicketDependency
+from django.db.models import Q
 from desk.views import scope, DEFAULT_SLA
 from desk.sla import escalate
 class Command(BaseCommand):
@@ -26,6 +27,17 @@ class Command(BaseCommand):
                     n=Notification.objects.create(recipient=p.user,ticket=t,message='Resolution SLA exceeded')
                     if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
                 t.escalated_at=now;t.save(update_fields=['escalated_at'])
+        # Lock ticket first, matching dependency_action lock order.
+        for tid in TicketDependency.objects.filter(completed_at__isnull=True,reminded_at__isnull=True,due_at__lte=now).values_list('ticket_id',flat=True).distinct().iterator():
+            with transaction.atomic():
+                t=Ticket.objects.select_for_update().exclude(status__in=['resolved','closed']).filter(pk=tid).first()
+                if not t:continue
+                for item in t.dependencies.filter(completed_at__isnull=True,reminded_at__isnull=True,due_at__lte=now):
+                    recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['head','admin'])|Q(team_id=t.team_id,role__in=['agent','manager','supervisor'],team_id__isnull=False))
+                    for p in recipients:
+                        n=Notification.objects.create(recipient=p.user,ticket=t,message='Dependency follow-up overdue')
+                        if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
+                    item.reminded_at=now;item.save(update_fields=['reminded_at'])
         if not settings.LIGHT_EMAIL_ENABLED:return
         for pk in list(EmailOutbox.objects.filter(state='queued',next_attempt__lte=now).order_by('next_attempt').values_list('pk',flat=True)[:50]):
             with transaction.atomic():

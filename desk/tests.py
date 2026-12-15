@@ -587,3 +587,42 @@ class TeamSLATests(TestCase):
         self.assertEqual(self.client.post(url,json.dumps({'milestone':'attend'}),content_type='application/json').status_code,200)
         t.refresh_from_db();self.assertIsNotNone(t.attended_at);self.assertIsNotNone(t.acknowledged_at)
         self.assertEqual(self.client.get('/tickets/'+str(t.pk)+'/').status_code,200)
+
+
+class HoldDependencyTests(TestCase):
+    def test_hold_dependency_lifecycle_and_reminder(self):
+        import json
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.core.management import call_command
+        from django.test import override_settings
+        from .models import ITTeam,TicketDependency,Notification
+        dept=Department.objects.create(name='Dependency13')
+        team=ITTeam.objects.create(name='Infra13')
+        users={}
+        for role,assigned in [('employee',None),('agent',team),('supervisor',team)]:
+            u=get_user_model().objects.create_user(username='dep13-'+role)
+            Profile.objects.create(user=u,department=dept,team=assigned,role=role);users[role]=u
+        t=Ticket.objects.create(title='Vendor check',description='Synthetic',department=dept,team=team,creator=users['employee'],sla_hours=24)
+        url='/api/tickets/'+str(t.pk)+'/'
+        def post(path,data):return self.client.post(path,json.dumps(data),content_type='application/json')
+        self.client.force_login(users['agent'])
+        self.assertEqual(post(url,{'status':'hold'}).status_code,400)
+        self.assertEqual(post(url,{'status':'hold','reply':'Awaiting vendor'}).status_code,200)
+        due=(timezone.now()+timedelta(hours=1)).isoformat()
+        result=post(url+'dependencies/',{'action':'add','kind':'vendor','responsible':'Synthetic vendor','notes':'Inspect hardware','due_at':due})
+        self.assertEqual(result.status_code,200)
+        dep=TicketDependency.objects.get(pk=result.json()['id'])
+        self.assertEqual(post(url,{'status':'resolved','resolution_reason':'Fixed'}).status_code,400)
+        self.assertEqual(post(url+'dependencies/',{'action':'followup','id':dep.pk,'notes':'Vendor contacted'}).status_code,200)
+        TicketDependency.objects.filter(pk=dep.pk).update(due_at=timezone.now()-timedelta(minutes=1))
+        with override_settings(LIGHT_EMAIL_ENABLED=False):
+            call_command('process_ticket_jobs');call_command('process_ticket_jobs')
+        self.assertEqual(Notification.objects.filter(ticket=t,recipient=users['supervisor'],message='Dependency follow-up overdue').count(),1)
+        self.client.force_login(users['employee'])
+        self.assertEqual(post(url+'dependencies/',{'action':'complete','id':dep.pk,'notes':'Denied'}).status_code,403)
+        self.assertNotContains(self.client.get('/tickets/'+str(t.pk)+'/'),'Synthetic vendor')
+        self.client.force_login(users['agent'])
+        self.assertEqual(post(url+'dependencies/',{'action':'complete','id':dep.pk,'notes':'Vendor repaired device'}).status_code,200)
+        self.assertEqual(post(url,{'status':'resolved','resolution_reason':'Fixed'}).status_code,200)
+        t.refresh_from_db();self.assertEqual(t.sla_hours,24)

@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.3.0 — Hold and dependencies
+- Explicit on-hold status and public reason, dependency ownership and deadlines, follow-up history, completion gate and deduplicated overdue reminders.
+
 ## 1.2.0 — Team SLA matrix
 - Team/priority policy, immutable new-ticket deadlines, explicit acknowledgement and attendance, staged deduplicated escalation.
 
