@@ -52,3 +52,9 @@ Do not represent a passed CI workflow as production certification.
 - [ ] Physical browser and real Django UI acceptance for v1.1–v1.7 features
 - [ ] Production SMTP, business SLA policies, authentication, representative load and VAPT
 - [ ] Publish release tag after acceptance
+
+## v1.9
+- [x] v1.8 all five workflows passed; PostgreSQL 40 tests
+- [x] Inspect v1.8 dashboard and analytics benchmark
+- [ ] Verify v1.9 static and Django browser workflows
+- [ ] Inspect screenshot artifacts and complete production acceptance

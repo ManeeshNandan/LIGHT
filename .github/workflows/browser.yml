@@ -10,13 +10,24 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: pip install playwright
+      - run: pip install playwright -r requirements.txt
       - run: python -m playwright install --with-deps chromium
       - run: |
           mkdir -p browser-artifacts
           python -m http.server 8765 --directory docs > /tmp/light-http.log 2>&1 &
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:8765/ >/dev/null && break; sleep 1; done
           python tests/browser_smoke.py
+      - name: Django browser workflow
+        env:
+          DJANGO_SECRET_KEY: browser-ci-only-secret
+          DJANGO_DEBUG: '1'
+          PGDATABASE: ''
+        run: |
+          python manage.py migrate --noinput
+          python manage.py shell -c "from desk.models import Department,ITTeam,Profile; from django.contrib.auth import get_user_model; d=Department.objects.create(name='Browser19 ward'); t=ITTeam.objects.create(name='Browser19 team'); [(Profile.objects.create(user=get_user_model().objects.create_user(username='browser19-'+r,password='Browser-test-only-123!'),department=d,team=t if r=='agent' else None,role=r)) for r in ('employee','agent','head')]"
+          python manage.py runserver 127.0.0.1:8766 --noreload > /tmp/light-django.log 2>&1 &
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:8766/login/ >/dev/null && break; sleep 1; done
+          python tests/django_browser.py
       - uses: actions/upload-artifact@v4
         if: always()
         with:
