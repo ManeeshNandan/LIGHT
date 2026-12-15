@@ -62,16 +62,16 @@ def workspace(request):
         if end and parse_date(end):q=q.filter(created__date__lte=parse_date(end))
     except ValueError:pass
     stats=q.aggregate(total=Count('pk'),active=Count('pk',filter=~Q(status__in=['resolved','closed'])),resolved=Count('pk',filter=Q(status__in=['resolved','closed'])),unassigned=Count('pk',filter=Q(assignee__isnull=True)&~Q(status__in=['resolved','closed'])))
-    teams=list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name')) if p.role in ('manager','cio','admin') else []
-    members=list(q.values('assignee__username').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('assignee__username')) if p.role in ('manager','cio','admin') else []
+    teams=list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name')) if p.role in ('manager','supervisor','head','cio','admin') else []
+    members=list(q.values('assignee__username').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('assignee__username')) if p.role in ('manager','supervisor','head','cio','admin') else []
     status_counts=dict(q.values_list('status').annotate(n=Count('pk')))
     priority_counts=dict(q.values_list('priority').annotate(n=Count('pk')))
     today=timezone.localdate()
     dates=[today-timedelta(days=i) for i in range(6,-1,-1)]
     daily=dict(q.filter(created__date__gte=dates[0],created__date__lte=today).annotate(day=TruncDate('created')).values_list('day').annotate(n=Count('pk')))
-    grouping=members if p.role=='manager' else list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name'))
-    key='assignee__username' if p.role=='manager' else 'team__name'
-    chart_data={'status':[[label,status_counts.get(value,0)] for value,label in Ticket.Status.choices],'priority':[[value.title(),priority_counts.get(value,0)] for value in ('low','normal','high','critical')],'trend':[[day.strftime('%a'),daily.get(day,0)] for day in dates],'groupTitle':'Technician workload' if p.role=='manager' else 'IT team workload','groups':[[row[key] or 'Unassigned',row['resolved'],row['total']-row['resolved']] for row in grouping]}
+    grouping=members if p.role in ('manager','supervisor') else list(q.values('team__name').annotate(total=Count('pk'),resolved=Count('pk',filter=Q(status__in=['resolved','closed']))).order_by('team__name'))
+    key='assignee__username' if p.role in ('manager','supervisor') else 'team__name'
+    chart_data={'status':[[label,status_counts.get(value,0)] for value,label in Ticket.Status.choices],'priority':[[value.title(),priority_counts.get(value,0)] for value in ('low','normal','high','critical')],'trend':[[day.strftime('%a'),daily.get(day,0)] for day in dates],'groupTitle':'Technician workload' if p.role in ('manager','supervisor') else 'IT team workload','groups':[[row[key] or 'Unassigned',row['resolved'],row['total']-row['resolved']] for row in grouping]}
     heat_dates=[today-timedelta(days=i) for i in range(27,-1,-1)]
     heat_counts=dict(q.filter(created__date__gte=heat_dates[0],created__date__lte=today).annotate(day=TruncDate('created')).values_list('day').annotate(n=Count('pk')))
     measured=q.filter(status__in=['resolved','closed'],resolved_at__isnull=False).values_list('created','resolved_at','sla_hours','priority')
@@ -114,7 +114,7 @@ def workspace(request):
     ratio=lambda a,b:100*a/b if b else None
     chart_data['departments']=[[name,n] for name,n in q.values_list('department__name').annotate(n=Count('pk')).order_by('-n','department__name')]
     chart_data['aging']=aging
-    chart_data['radar']=[['Resolved',ratio(stats['resolved'],stats['total'])],['Assigned',ratio(assigned,active_count)],['SLA met',ratio(met,total_measured)],['Not overdue',ratio(active_count-overdue,active_count)],['Feedback',float(rating)*20 if rating is not None else None]] if p.role in ('manager','cio','admin') else None
+    chart_data['radar']=[['Resolved',ratio(stats['resolved'],stats['total'])],['Assigned',ratio(assigned,active_count)],['SLA met',ratio(met,total_measured)],['Not overdue',ratio(active_count-overdue,active_count)],['Feedback',float(rating)*20 if rating is not None else None]] if p.role in ('manager','supervisor','head','cio','admin') else None
     months=[]
     for i in range(5,-1,-1):
         ordinal=today.year*12+today.month-1-i
@@ -143,17 +143,17 @@ def workspace(request):
     if status in Ticket.Status.values:q=q.filter(status=status)
     page=Paginator(q.select_related('department','team','category','assignee').order_by('-created','pk'),25).get_page(request.GET.get('page'))
     params=request.GET.copy();params.pop('page',None)
-    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'selected_priority':priority,'bulk_members':Profile.objects.filter(user__is_active=True,role__in=['agent','manager']).filter(Q(team_id=p.team_id) if p.role=='manager' else Q()).select_related('user','team') if p.role in ('manager','admin') else Profile.objects.none(),'priorities':['low','normal','high','critical'],'ticket_templates':list(TicketTemplate.objects.filter(active=True,team__active=True).filter(Q(category__isnull=True)|Q(category__active=True)).order_by('name').values('id','name','subject','description','team_id','category_id')[:100]),'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
+    return render(request,'desk/workspace.html',{'profile':p,'page':page,'stats':stats,'team_stats':teams,'member_stats':members,'chart_data':chart_data,'selected_priority':priority,'bulk_members':Profile.objects.filter(user__is_active=True,role__in=['agent','manager','supervisor']).filter(Q(team_id=p.team_id) if p.role in ('manager','supervisor') else Q()).select_related('user','team') if p.role in ('manager','supervisor','head','admin') else Profile.objects.none(),'priorities':['low','normal','high','critical'],'ticket_templates':list(TicketTemplate.objects.filter(active=True,team__active=True).filter(Q(category__isnull=True)|Q(category__active=True)).order_by('name').values('id','name','subject','description','team_id','category_id')[:100]),'brand':Branding.objects.filter(pk=1).first(),'teams':ITTeam.objects.filter(active=True),'categories':Category.objects.filter(active=True),'statuses':Ticket.Status.choices,'query':params.urlencode(),'term':term,'selected_status':status,'start':start,'end':end})
 @never_cache
 @login_required(login_url='/login/')
 def ticket_page(request,pk):
     p=profile(request)
     if not p:return HttpResponseForbidden()
     t=get_object_or_404(scope(p).select_related('team','department','assignee'),pk=pk)
-    manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and p.team_id==t.team_id)
+    manage=p.role in ('admin','head') or (p.role in ('agent','manager','supervisor') and p.team_id and p.team_id==t.team_id)
     replies=t.replies.select_related('author').order_by('created')
     if p.role=='employee':replies=replies.filter(internal=False)
-    return render(request,'desk/ticket.html',{'profile':p,'t':t,'manage':manage,'related':related_tickets(p,t)[:100],'reply_templates':list(ReplyTemplate.objects.filter(active=True,team=t.team).order_by('name').values('id','name','body')[:100]) if manage else [],'can_assign':manage and p.role in ('manager','admin'),'replies':replies,'teams':ITTeam.objects.filter(active=True),'technicians':Profile.objects.filter(team=t.team,role__in=['agent','manager'],user__is_active=True).select_related('user') if t.team_id else Profile.objects.none(),'statuses':[(v,label) for v,label in Ticket.Status.choices if allowed_status(t.status,v)],'brand':Branding.objects.filter(pk=1).first(),'attachments':t.attachments.defer('content').order_by('created'),'status_history':Audit.objects.filter(ticket=t).select_related('actor').order_by('created') if p.role!='employee' else Audit.objects.none(),'transfers':t.transfers.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.transfers.none(),'assignments':t.assignments.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.assignments.none()})
+    return render(request,'desk/ticket.html',{'profile':p,'t':t,'manage':manage,'related':related_tickets(p,t)[:100],'reply_templates':list(ReplyTemplate.objects.filter(active=True,team=t.team).order_by('name').values('id','name','body')[:100]) if manage else [],'can_assign':manage and p.role in ('manager','supervisor','head','admin'),'replies':replies,'teams':ITTeam.objects.filter(active=True),'technicians':Profile.objects.filter(team=t.team,role__in=['agent','manager','supervisor'],user__is_active=True).select_related('user') if t.team_id else Profile.objects.none(),'statuses':[(v,label) for v,label in Ticket.Status.choices if allowed_status(t.status,v)],'brand':Branding.objects.filter(pk=1).first(),'attachments':t.attachments.defer('content').order_by('created'),'status_history':Audit.objects.filter(ticket=t).select_related('actor').order_by('created') if p.role!='employee' else Audit.objects.none(),'transfers':t.transfers.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.transfers.none(),'assignments':t.assignments.select_related('previous','current','actor').order_by('created') if p.role!='employee' else t.assignments.none()})
 
 
 @never_cache

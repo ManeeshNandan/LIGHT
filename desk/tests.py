@@ -510,3 +510,43 @@ class DotenvConfigurationTests(SimpleTestCase):
             load_dotenv(path,override=False,interpolate=False)
             self.assertEqual(os.environ['LIGHT_ENV_TEST_OVERRIDE'],'process')
             self.assertEqual(os.environ['LIGHT_ENV_TEST_SECRET'],'literal${VALUE}#text')
+
+
+class ITLeadershipTests(TestCase):
+    def test_hierarchy_scopes_and_permissions(self):
+        import json
+        from .models import ITTeam,Notification
+        dept=Department.objects.create(name='IT leadership')
+        infra=ITTeam.objects.create(name='Infrastructure11')
+        sap=ITTeam.objects.create(name='SAP11')
+        users={}
+        for role,team in [('supervisor',infra),('head',None),('cio',None),('agent',infra)]:
+            u=get_user_model().objects.create_user(username='lead11-'+role)
+            Profile.objects.create(user=u,department=dept,team=team,role=role)
+            users[role]=u
+        a=Ticket.objects.create(title='Infra issue',description='Synthetic',department=dept,team=infra,creator=users['agent'])
+        b=Ticket.objects.create(title='SAP issue',description='Synthetic',department=dept,team=sap,creator=users['agent'])
+        def post(path,data):return self.client.post(path,json.dumps(data),content_type='application/json')
+        self.client.force_login(users['supervisor'])
+        self.assertEqual(self.client.get('/api/tickets/'+str(b.pk)+'/').status_code,404)
+        self.assertEqual(post('/api/tickets/'+str(a.pk)+'/',{'assignee':users['agent'].pk}).status_code,200)
+        self.assertEqual(self.client.get('/').status_code,200)
+        self.assertEqual(post('/api/tickets/bulk/',{'ids':[str(a.pk),str(b.pk)],'action':'status','status':'progress'}).status_code,404)
+        self.client.force_login(users['head'])
+        self.assertEqual(self.client.get('/api/tickets/'+str(b.pk)+'/').status_code,200)
+        self.assertEqual(post('/api/tickets/'+str(b.pk)+'/',{'status':'progress'}).status_code,200)
+        self.assertEqual(self.client.get('/').status_code,200)
+        self.assertEqual(self.client.get('/api/admin/employees/').status_code,403)
+        self.assertEqual(self.client.get('/api/admin/health/').status_code,403)
+        self.assertEqual(post('/api/tickets/bulk/',{'ids':[str(a.pk)],'action':'escalate','reason':'Leadership review'}).status_code,200)
+        self.assertTrue(Notification.objects.filter(recipient=users['supervisor'],ticket=a,message='Manager escalated ticket').exists())
+        self.client.force_login(users['cio'])
+        self.assertEqual(post('/api/tickets/'+str(b.pk)+'/',{'status':'waiting'}).status_code,403)
+
+    def test_teamless_supervisor_sees_no_tickets(self):
+        dept=Department.objects.create(name='Missing team11')
+        u=get_user_model().objects.create_user(username='unassigned-supervisor11')
+        Profile.objects.create(user=u,department=dept,role='supervisor')
+        Ticket.objects.create(title='Private',description='Synthetic',department=dept,creator=u)
+        self.client.force_login(u)
+        self.assertEqual(self.client.get('/api/tickets/').json()['tickets'],[])

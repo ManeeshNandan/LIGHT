@@ -14,8 +14,8 @@ class Command(BaseCommand):
             with transaction.atomic():
                 t=Ticket.objects.select_for_update().filter(pk=pk,escalated_at__isnull=True).exclude(status__in=['resolved','closed']).first()
                 if not t or now<t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority]):continue
-                recipients=Profile.objects.filter(role__in=['admin','cio'],user__is_active=True)
-                if t.team_id:recipients=recipients | Profile.objects.filter(team=t.team,role='manager',user__is_active=True)
+                recipients=Profile.objects.filter(role__in=['admin','cio','head'],user__is_active=True)
+                if t.team_id:recipients=recipients | Profile.objects.filter(team=t.team,role__in=['manager','supervisor'],user__is_active=True)
                 for p in recipients.distinct():
                     n=Notification.objects.create(recipient=p.user,ticket=t,message='Resolution SLA exceeded')
                     if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)

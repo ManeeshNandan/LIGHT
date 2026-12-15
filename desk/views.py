@@ -13,9 +13,9 @@ def profile(request):
     return Profile.objects.filter(user=request.user).first()
 def scope(p):
     q=Ticket.objects.all()
-    if p.role in ('admin','cio'): return q
-    if p.role in ('agent','manager'): return q.filter(team_id=p.team_id) if p.team_id else q.none()
-    return q.filter(department=p.department)
+    if p.role in ('admin','cio','head'): return q
+    if p.role in ('agent','manager','supervisor'): return q.filter(team_id=p.team_id) if p.team_id else q.none()
+    return q.filter(department=p.department) if p.role=='employee' else q.none()
 def payload(request):
     try:
         d=json.loads(request.body)
@@ -25,7 +25,7 @@ DEFAULT_SLA={'low':72,'normal':24,'high':8,'critical':2}
 def sla_for(priority):
     return SLAPolicy.objects.filter(priority=priority).values_list('hours',flat=True).first() or DEFAULT_SLA[priority]
 def notify(t,actor,message,internal=False):
-    q=Q(team=t.team,role__in=['agent','manager']) if t.team_id else Q(pk__in=[])
+    q=Q(team=t.team,role__in=['agent','manager','supervisor']) if t.team_id else Q(pk__in=[])
     if not internal:q|=Q(department=t.department,role='employee')
     ids=Profile.objects.filter(q,user__is_active=True).exclude(user=actor).values_list('user_id',flat=True)
     for i in ids:
@@ -81,7 +81,7 @@ def detail(request,pk):
             if d['revision']!=t.revision:return JsonResponse({'error':'Ticket changed. Reload before saving.'},status=409)
         if not isinstance(body,str) or len(body)>10000 or status not in Ticket.Status.values:
             return JsonResponse({'error':'Invalid update'},status=400)
-        manage=p.role=='admin' or (p.role in ('agent','manager') and p.team_id and t.team_id==p.team_id)
+        manage=p.role in ('admin','head') or (p.role in ('agent','manager','supervisor') and p.team_id and t.team_id==p.team_id)
         reopen=p.role=='employee' and t.status in ('resolved','closed') and status=='open' and bool(body.strip())
         if (status!=t.status and not reopen or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
         if not allowed_status(t.status,status):return JsonResponse({'error':'Status transition blocked by policy'},status=400)
@@ -101,9 +101,9 @@ def detail(request,pk):
             if not target:return JsonResponse({'error':'Invalid team'},status=400)
         assignee=t.assignee_id if target==t.team else None
         if 'assignee' in d:
-            if p.role not in ('admin','manager'):return JsonResponse({'error':'Forbidden'},status=403)
+            if p.role not in ('admin','head','manager','supervisor'):return JsonResponse({'error':'Forbidden'},status=403)
             assignee=d['assignee']
-            if assignee is not None and (type(assignee) is not int or not Profile.objects.filter(user_id=assignee,team=target,role__in=['agent','manager'],user__is_active=True).exists()):return JsonResponse({'error':'Invalid technician'},status=400)
+            if assignee is not None and (type(assignee) is not int or not Profile.objects.filter(user_id=assignee,team=target,role__in=['agent','manager','supervisor'],user__is_active=True).exists()):return JsonResponse({'error':'Invalid technician'},status=400)
         changed=status!=t.status or target!=t.team or assignee!=t.assignee_id
         if target!=t.team:
             Transfer.objects.create(ticket=t,actor=request.user,previous=t.team,current=target)
@@ -157,7 +157,7 @@ def teams(request):
 @require_http_methods(['GET'])
 def insights(request):
     p=profile(request)
-    if not p or p.role not in ('manager','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    if not p or p.role not in ('manager','supervisor','head','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
     from django.db.models import Count
     q=scope(p)
     completed=[t for t in q.filter(status__in=['resolved','closed'],resolved_at__isnull=False).only('created','resolved_at','sla_hours','priority')]
@@ -220,7 +220,7 @@ def download_attachment(request,pk,aid):
 @require_http_methods(['GET'])
 def export_tickets(request):
     p=profile(request)
-    if not p or p.role not in ('manager','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    if not p or p.role not in ('manager','supervisor','head','cio','admin'):return JsonResponse({'error':'Forbidden'},status=403)
     def safe(v):
         s=str(v or '')
         return "'"+s if s.lstrip().startswith(('=','+','-','@')) or s.startswith(('\t','\r','\n')) else s
@@ -259,7 +259,7 @@ def similar_tickets(request):
 def bulk_tickets(request):
     import uuid
     p=profile(request)
-    if not p or p.role not in ('manager','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    if not p or p.role not in ('manager','supervisor','head','admin'):return JsonResponse({'error':'Forbidden'},status=403)
     d=payload(request)
     ids=d.get('ids')
     action=d.get('action')
@@ -271,7 +271,7 @@ def bulk_tickets(request):
     if any(t.status in ('resolved','closed') for t in rows):return JsonResponse({'error':'Only active tickets can be changed in bulk'},status=400)
     if action=='assign':
         uid=d.get('assignee')
-        if uid is not None and (type(uid) is not int or any(not t.team_id or not Profile.objects.filter(user_id=uid,team_id=t.team_id,role__in=['agent','manager'],user__is_active=True).exists() for t in rows)):return JsonResponse({'error':'Technician must belong to every selected IT team'},status=400)
+        if uid is not None and (type(uid) is not int or any(not t.team_id or not Profile.objects.filter(user_id=uid,team_id=t.team_id,role__in=['agent','manager','supervisor'],user__is_active=True).exists() for t in rows)):return JsonResponse({'error':'Technician must belong to every selected IT team'},status=400)
         if 'assignee' not in d:return JsonResponse({'error':'Select technician'},status=400)
     elif action=='status':
         status=d.get('status')
@@ -297,7 +297,7 @@ def bulk_tickets(request):
             if t.escalated_at:continue
             t.escalated_at=timezone.now();t.save(update_fields=['escalated_at'])
             Reply.objects.create(ticket=t,author=request.user,body='Manual escalation: '+reason.strip(),internal=True)
-            recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['cio','admin'])|Q(role='manager',team_id=t.team_id)).exclude(user=request.user)
+            recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['cio','admin','head'])|Q(role__in=['manager','supervisor'],team_id=t.team_id)).exclude(user=request.user)
             from django.conf import settings
             for member in recipients:
                 n=Notification.objects.create(recipient=member.user,ticket=t,message='Manager escalated ticket')
@@ -311,7 +311,7 @@ def bulk_tickets(request):
 def link_ticket(request,pk):
     import uuid
     p=profile(request)
-    if not p or p.role not in ('agent','manager','admin'):return JsonResponse({'error':'Forbidden'},status=403)
+    if not p or p.role not in ('agent','manager','supervisor','head','admin'):return JsonResponse({'error':'Forbidden'},status=403)
     raw=payload(request).get('reference')
     if not isinstance(raw,str) or len(raw)>40:return JsonResponse({'error':'Invalid ticket reference'},status=400)
     try:other=uuid.UUID(raw.strip().upper().removeprefix('LGT-'))

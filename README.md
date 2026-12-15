@@ -74,3 +74,6 @@ The exact RC1 commit `bbd3489e0ba1c204870ed85bf79886db66aa67ba` passed all five 
 
 ## Environment configuration
 All Django settings are loaded from the project-root `.env`, independent of the working directory. Copy `.env.example`, supply your own secret and database/mail values, and keep `.env` private. Existing process environment variables override file values. SQLite is the local default when `PGDATABASE` is empty. The public Pages demo does not read `.env` or use server credentials.
+
+## v1.1 — IT leadership hierarchy
+The IT Head has cross-team operational ticket access, assignment, escalation and reports, but cannot administer accounts or system settings. IT Supervisors can manage tickets and assignments within their own team. CIO remains read-only; System Admin retains configuration authority. Head accounts must be provisioned through Django administration; supervisor provisioning requires an active team. Demo IDs: 9800 (IT Head), 9201 (Infrastructure Supervisor), 9202 (HIS), 9203 (Digital), 9204 (SAP). This is role-based organizational scope, not a separate reporting-line tree.

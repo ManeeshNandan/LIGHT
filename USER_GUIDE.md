@@ -14,3 +14,6 @@ Read-only organization-wide dashboard, team comparisons, ticket details, notific
 
 ## Administrator
 Use Django admin to configure departments, profiles, IT teams, categories, SLA targets, ticket and reply templates, and blocked status transitions. Set employee passwords before activation. Keep system administration separate from the CIO role. Review audit records and the email outbox. Refer to DEPLOYMENT.md for preflight and backup procedures.
+
+## IT Supervisor and IT Head
+Supervisors manage daily queues, assignments, bulk actions and escalations within their team. The IT Head has operational authority across teams, including ticket updates and reports, without access to system administration. CIO remains read-only. System administrators create Head accounts in Django administration and assign supervisors to active IT teams.

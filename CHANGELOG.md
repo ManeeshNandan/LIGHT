@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 — IT leadership
+- Add IT Head and IT Supervisor roles, scoped permissions, operational dashboards and escalation recipients.
+- Extend employee provisioning for supervisors and add fictional leadership demo accounts.
+
 ## 1.0.1 — Environment configuration
 - Load project-root `.env` using python-dotenv without overriding process variables.
 - Add a safe `.env.example`, ignore secret files, document local and production setup.
