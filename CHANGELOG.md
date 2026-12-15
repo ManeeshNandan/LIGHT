@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.1 — Environment configuration
+- Load project-root `.env` using python-dotenv without overriding process variables.
+- Add a safe `.env.example`, ignore secret files, document local and production setup.
+- Reject missing or placeholder Django secret keys.
+
 ## 1.0.0 — First release build
 - Freeze the ticketing feature set for the initial 1.0 release.
 - Record successful RC1 qualification and publish installation and release guidance.

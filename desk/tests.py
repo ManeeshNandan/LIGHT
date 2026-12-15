@@ -494,3 +494,19 @@ class ConcurrentTicketTests(TransactionTestCase):
             if role=='admin':
                 self.assertContains(response,'Operational health')
                 self.assertIn('no-store',response.headers['Cache-Control'])
+
+
+from django.test import SimpleTestCase
+class DotenvConfigurationTests(SimpleTestCase):
+    def test_environment_precedence_and_literal_values(self):
+        import os
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from dotenv import load_dotenv
+        with TemporaryDirectory() as tmp, patch.dict(os.environ, {'LIGHT_ENV_TEST_OVERRIDE':'process'}, clear=True):
+            path=Path(tmp)/'.env'
+            path.write_text("LIGHT_ENV_TEST_OVERRIDE=file\nLIGHT_ENV_TEST_SECRET='literal${VALUE}#text'\n")
+            load_dotenv(path,override=False,interpolate=False)
+            self.assertEqual(os.environ['LIGHT_ENV_TEST_OVERRIDE'],'process')
+            self.assertEqual(os.environ['LIGHT_ENV_TEST_SECRET'],'literal${VALUE}#text')

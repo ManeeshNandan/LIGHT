@@ -38,8 +38,10 @@ The GitHub Pages preview is a separate, fictional browser application using loca
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
-export DJANGO_DEBUG=1
+cp .env.example .env
+chmod 600 .env
+python -c 'import secrets; print(secrets.token_urlsafe(64))'
+# Edit .env and replace CHANGE_ME with the generated key.
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver
@@ -69,3 +71,6 @@ All five workflows passed for `69fdf722398c93e46fd03e3f1c92b638660aa70b`. Postgr
 
 ### 1.0 release build
 The exact RC1 commit `bbd3489e0ba1c204870ed85bf79886db66aa67ba` passed all five workflows: [database CI](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517313), [browser lifecycle](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517222), [dependency audit](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517335), [PostgreSQL recovery](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517259) and [Pages deployment](https://github.com/ManeeshNandan/LIGHT/actions/runs/49339517288). See [release notes](RELEASE_NOTES.md). The 1.0 build changes only version metadata and documentation; a release tag should point to the verified 1.0 commit, not an untested branch head.
+
+## Environment configuration
+All Django settings are loaded from the project-root `.env`, independent of the working directory. Copy `.env.example`, supply your own secret and database/mail values, and keep `.env` private. Existing process environment variables override file values. SQLite is the local default when `PGDATABASE` is empty. The public Pages demo does not read `.env` or use server credentials.

@@ -1,9 +1,15 @@
 import os
 from pathlib import Path
+from django.core.exceptions import ImproperlyConfigured
+from dotenv import load_dotenv
 BASE_DIR=Path(__file__).resolve().parent.parent
-SECRET_KEY=os.environ['DJANGO_SECRET_KEY']
+# Explicit process environment (systemd, Docker, CI) takes precedence.
+load_dotenv(BASE_DIR / '.env', override=False, interpolate=False)
+SECRET_KEY=os.getenv('DJANGO_SECRET_KEY','').strip()
+if not SECRET_KEY or SECRET_KEY=='CHANGE_ME':
+    raise ImproperlyConfigured('Set DJANGO_SECRET_KEY in .env or the process environment.')
 DEBUG=os.getenv('DJANGO_DEBUG')=='1'
-ALLOWED_HOSTS=os.getenv('DJANGO_ALLOWED_HOSTS','localhost,127.0.0.1').split(',')
+ALLOWED_HOSTS=[s.strip() for s in os.getenv('DJANGO_ALLOWED_HOSTS','localhost,127.0.0.1').split(',') if s.strip()]
 INSTALLED_APPS=['django.contrib.admin','django.contrib.auth','django.contrib.contenttypes','django.contrib.sessions','django.contrib.messages','django.contrib.staticfiles','desk']
 MIDDLEWARE=['django.middleware.security.SecurityMiddleware','django.contrib.sessions.middleware.SessionMiddleware','django.middleware.common.CommonMiddleware','django.middleware.csrf.CsrfViewMiddleware','django.contrib.auth.middleware.AuthenticationMiddleware','django.contrib.messages.middleware.MessageMiddleware','django.middleware.clickjacking.XFrameOptionsMiddleware']
 ROOT_URLCONF='light.urls'

@@ -4,8 +4,10 @@ Use a dedicated unprivileged service account and PostgreSQL. The Pages site is a
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt gunicorn
-export DJANGO_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(64))')"
-export DJANGO_DEBUG=1
+cp .env.example .env
+chmod 600 .env
+python -c 'import secrets; print(secrets.token_urlsafe(64))'
+# Edit .env and replace CHANGE_ME with the generated key.
 python manage.py migrate
 python manage.py createsuperuser
 python manage.py runserver 127.0.0.1:8000
@@ -34,3 +36,6 @@ Use pg_dump and pg_restore from the same PostgreSQL major version as the databas
 
 ## Upgrading a previously migrated LIGHT database
 Back up PostgreSQL and test the backup restoration before changing the deployed code. Review the migration plan with `python manage.py migrate --plan`, then apply committed migrations in a maintenance window, collect static assets, restart the web service and run smoke tests. Do not blindly fake the initial migration for databases created before version-controlled migrations were introduced. Retain the previous application revision and a verified backup; reverting application code alone is not a database rollback. The 1.0 build introduces no new database migration over RC1.
+
+## Environment file
+For a single local or server installation, copy `.env.example` to the project-root `.env`, restrict permissions to the service account (0600), and edit the values. Use `DJANGO_DEBUG=0`, explicit allowed hosts, PostgreSQL and Redis in production. Alternatively retain the existing systemd `/etc/light/light.env` configuration; systemd exports variables which take precedence over project `.env`. Avoid conflicting copies of the same values. Do not put `.env` in a public web root or Git. PostgreSQL CLI commands do not automatically read the Django dotenv file; supply their connection parameters separately through a secure mechanism.
