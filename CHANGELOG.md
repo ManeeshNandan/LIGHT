@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.4.0 — Internal IT tickets and reopening
+- Internal ticket origins, own-team self-assignment, employee visibility protection, reopening history and notifications.
+
 ## 1.3.0 — Hold and dependencies
 - Explicit on-hold status and public reason, dependency ownership and deadlines, follow-up history, completion gate and deduplicated overdue reminders.
 

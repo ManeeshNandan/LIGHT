@@ -626,3 +626,41 @@ class HoldDependencyTests(TestCase):
         self.assertEqual(post(url+'dependencies/',{'action':'complete','id':dep.pk,'notes':'Vendor repaired device'}).status_code,200)
         self.assertEqual(post(url,{'status':'resolved','resolution_reason':'Fixed'}).status_code,200)
         t.refresh_from_db();self.assertEqual(t.sla_hours,24)
+
+
+class InternalAndReopenTests(TestCase):
+    def test_internal_visibility_and_reopening(self):
+        import json
+        from .models import ITTeam,Notification,ReopenEvent
+        dept=Department.objects.create(name='Internal14')
+        team=ITTeam.objects.create(name='Digital14')
+        other=ITTeam.objects.create(name='SAP14')
+        users={}
+        for role,assigned in [('employee',None),('agent',team),('supervisor',team),('head',None)]:
+            u=get_user_model().objects.create_user(username='internal14-'+role)
+            Profile.objects.create(user=u,department=dept,team=assigned,role=role);users[role]=u
+        def post(path,data):return self.client.post(path,json.dumps(data),content_type='application/json')
+        data={'title':'Server check','description':'Synthetic','team':team.pk,'origin':'preventive','self_assign':True}
+        self.client.force_login(users['employee'])
+        self.assertEqual(post('/api/tickets/',data).status_code,403)
+        self.client.force_login(users['agent'])
+        self.assertEqual(post('/api/tickets/',dict(data,team=other.pk)).status_code,403)
+        result=post('/api/tickets/',data)
+        self.assertEqual(result.status_code,201)
+        t=Ticket.objects.get(pk=result.json()['id'])
+        self.assertEqual(t.assignee,users['agent'])
+        self.assertEqual(t.status,'assigned')
+        url='/api/tickets/'+str(t.pk)+'/'
+        self.assertFalse(Notification.objects.filter(ticket=t,recipient=users['employee']).exists())
+        self.client.force_login(users['employee'])
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.client.force_login(users['agent'])
+        self.assertEqual(post(url,{'status':'resolved','resolution_reason':'Checked'}).status_code,200)
+        self.assertEqual(post(url,{'status':'open'}).status_code,400)
+        self.assertEqual(post(url,{'status':'open','reply':'Fault recurred'}).status_code,200)
+        t.refresh_from_db()
+        self.assertEqual(t.reopen_count,1)
+        self.assertEqual(ReopenEvent.objects.get(ticket=t).previous_resolution,'Checked')
+        self.assertTrue(Notification.objects.filter(ticket=t,recipient=users['head'],message='Ticket reopened').exists())
+        self.assertEqual(post(url,{'status':'open','reply':'More detail'}).status_code,200)
+        self.assertEqual(ReopenEvent.objects.filter(ticket=t).count(),1)

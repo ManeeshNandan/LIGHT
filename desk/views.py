@@ -7,7 +7,7 @@ import csv
 from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
-from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox,TicketLink,StatusRestriction
+from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox,TicketLink,StatusRestriction,ReopenEvent
 from .sla import snapshot, milestones
 
 def profile(request):
@@ -17,7 +17,7 @@ def scope(p):
     q=Ticket.objects.all()
     if p.role in ('admin','cio','head'): return q
     if p.role in ('agent','manager','supervisor'): return q.filter(team_id=p.team_id) if p.team_id else q.none()
-    return q.filter(department=p.department) if p.role=='employee' else q.none()
+    return q.filter(department=p.department,origin='request') if p.role=='employee' else q.none()
 def payload(request):
     try:
         d=json.loads(request.body)
@@ -28,7 +28,7 @@ def sla_for(priority):
     return SLAPolicy.objects.filter(priority=priority).values_list('hours',flat=True).first() or DEFAULT_SLA[priority]
 def notify(t,actor,message,internal=False):
     q=Q(team=t.team,role__in=['agent','manager','supervisor']) if t.team_id else Q(pk__in=[])
-    if not internal:q|=Q(department=t.department,role='employee')
+    if not internal and t.origin=='request':q|=Q(department=t.department,role='employee')
     ids=Profile.objects.filter(q,user__is_active=True).exclude(user=actor).values_list('user_id',flat=True)
     for i in ids:
         n=Notification.objects.create(recipient_id=i,ticket=t,message=message)
@@ -43,7 +43,7 @@ def related_tickets(p,t):
 
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'reference':t.reference,'revision':t.revision,'acknowledged_at':t.acknowledged_at,'attended_at':t.attended_at,'sla_milestones':[{'name':name,'due':deadline,'completed':done} for name,deadline,done in milestones(t)],'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'reference':t.reference,'revision':t.revision,'origin':t.origin,'reopen_count':t.reopen_count,'acknowledged_at':t.acknowledged_at,'attended_at':t.attended_at,'sla_milestones':[{'name':name,'due':deadline,'completed':done} for name,deadline,done in milestones(t)],'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 @transaction.atomic
 def tickets(request):
@@ -65,8 +65,16 @@ def tickets(request):
         if type(d['category']) is not int:return JsonResponse({'error':'Invalid category'},status=400)
         category=Category.objects.filter(pk=d['category'],active=True).first()
         if not category:return JsonResponse({'error':'Invalid category'},status=400)
+    origin=d.get('origin','request')
+    if origin not in ('request','self','monitoring','preventive'):return JsonResponse({'error':'Invalid ticket origin'},status=400)
+    if origin!='request' and p.role not in ('agent','supervisor','manager','head','admin'):return JsonResponse({'error':'IT staff only'},status=403)
+    if origin!='request' and p.role in ('agent','supervisor','manager') and target.pk!=p.team_id:return JsonResponse({'error':'Internal tickets must target your own IT team'},status=403)
+    self_assign=d.get('self_assign',False)
+    if type(self_assign) is not bool:return JsonResponse({'error':'Invalid self-assignment flag'},status=400)
+    if self_assign and (origin=='request' or p.role not in ('agent','supervisor','manager') or p.team_id!=target.pk):return JsonResponse({'error':'Self-assignment requires your own internal IT team'},status=403)
     hours,policy=snapshot(target,priority,sla_for(priority))
-    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=hours,attendance_policy=policy)
+    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=hours,attendance_policy=policy,origin=origin,assignee=request.user if self_assign else None,status='assigned' if self_assign else 'open')
+    if self_assign:Assignment.objects.create(ticket=t,actor=request.user,current=request.user)
     notify(t,request.user,'New ticket')
     return JsonResponse(record(t),status=201)
 @require_http_methods(['GET','POST'])
@@ -85,12 +93,14 @@ def detail(request,pk):
         if not isinstance(body,str) or len(body)>10000 or status not in Ticket.Status.values:
             return JsonResponse({'error':'Invalid update'},status=400)
         manage=p.role in ('admin','head') or (p.role in ('agent','manager','supervisor') and p.team_id and t.team_id==p.team_id)
-        reopen=p.role=='employee' and t.status in ('resolved','closed') and status=='open' and bool(body.strip())
+        reopening=t.status in ('resolved','closed') and status not in ('resolved','closed')
+        reopen=p.role=='employee' and reopening and status=='open' and bool(body.strip())
         if (status!=t.status and not reopen or 'team' in d or 'assignee' in d) and not manage:return JsonResponse({'error':'Forbidden'},status=403)
         if not allowed_status(t.status,status):return JsonResponse({'error':'Status transition blocked by policy'},status=400)
         internal=d.get('internal',False)
         if type(internal) is not bool:return JsonResponse({'error':'Invalid note flag'},status=400)
         if internal and not manage:return JsonResponse({'error':'Forbidden'},status=403)
+        if reopening and (not body.strip() or internal or len(body.strip())>2000):return JsonResponse({'error':'A public reopening reason of up to 2000 characters is required'},status=400)
         rating=d.get('rating')
         if 'rating' in d and (p.role!='employee' or t.status not in ('resolved','closed') or status!=t.status or type(rating) is not int or not 1<=rating<=5):return JsonResponse({'error':'Invalid feedback'},status=400)
         reason=d.get('resolution_reason','')
@@ -128,8 +138,11 @@ def detail(request,pk):
             t.team=target;t.assignee_id=assignee;t.save(update_fields=['team','assignee'])
         if 'rating' in d:
             t.rating=rating;t.save(update_fields=['rating'])
-        if reopen:
-            t.rating=None;t.save(update_fields=['rating'])
+        if reopening:
+            ReopenEvent.objects.create(ticket=t,actor=request.user,previous_status=t.status,reason=body.strip(),previous_resolution=t.resolution_reason,previous_resolved_at=t.resolved_at)
+            t.reopen_count+=1
+            t.rating=None
+            t.save(update_fields=['reopen_count','rating'])
         if status!=t.status:
             Audit.objects.create(ticket=t,actor=request.user,previous=t.status,current=status)
             t.status=status
@@ -150,12 +163,18 @@ def detail(request,pk):
                 t.first_response_at=timezone.now();t.save(update_fields=['first_response_at'])
             Reply.objects.create(ticket=t,author=request.user,body=body,internal=internal)
             notify(t,request.user,'New internal note' if internal else 'New reply',internal=internal)
-        if changed:notify(t,request.user,'Ticket placed on hold' if status=='hold' else 'Ticket updated')
+        if changed:notify(t,request.user,'Ticket reopened' if reopening else ('Ticket placed on hold' if status=='hold' else 'Ticket updated'))
+        if reopening:
+            from django.conf import settings
+            for uid in Profile.objects.filter(role='head',user__is_active=True).exclude(user=request.user).values_list('user_id',flat=True):
+                n=Notification.objects.create(recipient_id=uid,ticket=t,message='Ticket reopened')
+                if settings.LIGHT_EMAIL_ENABLED:EmailOutbox.objects.create(notification=n)
         if changed or body.strip() or 'rating' in d:
             t.revision+=1;t.save(update_fields=['revision'])
     replies=t.replies.all()
     if p.role=='employee':replies=replies.filter(internal=False)
     data={**record(t),'replies':list(replies.order_by('created').values('author__username','body','created','internal'))}
+    data['reopen_history']=list(t.reopen_events.order_by('created').values('previous_status','reason','previous_resolution','previous_resolved_at','created'))
     data['related_tickets']=[{'id':str(row.pk),'reference':row.reference,'title':row.title,'status':row.status} for row in related_tickets(p,t)[:100]]
     if p.role!='employee':data['dependencies']=list(t.dependencies.order_by('created').values('id','kind','responsible','reason','due_at','completed_at','completion_notes'))
     else:data['pending_dependencies']=t.dependencies.filter(completed_at__isnull=True).count()

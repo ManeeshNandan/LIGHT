@@ -53,6 +53,8 @@ class Ticket(models.Model):
     acknowledged_at=models.DateTimeField(null=True,blank=True)
     attended_at=models.DateTimeField(null=True,blank=True)
     attendance_policy=models.JSONField(default=dict,blank=True)
+    origin=models.CharField(max_length=16,choices=[('request','Employee request'),('self','IT self-reported'),('monitoring','Proactive monitoring'),('preventive','Preventive work')],default='request')
+    reopen_count=models.PositiveIntegerField(default=0)
     @property
     def reference(self):return 'LGT-'+self.id.hex.upper()
     class Meta:
@@ -196,4 +198,13 @@ class DependencyFollowup(models.Model):
     dependency=models.ForeignKey(TicketDependency,on_delete=models.PROTECT,related_name='followups')
     actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
     notes=models.TextField()
+    created=models.DateTimeField(auto_now_add=True)
+
+class ReopenEvent(models.Model):
+    ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='reopen_events')
+    actor=models.ForeignKey(settings.AUTH_USER_MODEL,on_delete=models.PROTECT)
+    previous_status=models.CharField(max_length=12)
+    reason=models.TextField()
+    previous_resolution=models.TextField(blank=True)
+    previous_resolved_at=models.DateTimeField(null=True,blank=True)
     created=models.DateTimeField(auto_now_add=True)
