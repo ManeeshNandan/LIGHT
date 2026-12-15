@@ -31,11 +31,11 @@ def sla_for(priority):
 def notify(t,actor,message,internal=False):
     q=Q(team=t.team,role__in=['agent','manager','supervisor']) if t.team_id else Q(pk__in=[])
     if not internal and t.origin=='request':q|=Q(department=t.department,role='employee')
-    ids=Profile.objects.filter(q,user__is_active=True).exclude(user=actor).values_list('user_id',flat=True)
-    for i in ids:
+    ids=Profile.objects.filter(q,user__is_active=True).exclude(user=actor).values_list('user_id','email_notifications')
+    for i,email_enabled in ids:
         n=Notification.objects.create(recipient_id=i,ticket=t,message=message)
         from django.conf import settings
-        if settings.LIGHT_EMAIL_ENABLED and not internal and Profile.objects.filter(user_id=i,email_notifications=True).exists():EmailOutbox.objects.create(notification=n)
+        if settings.LIGHT_EMAIL_ENABLED and not internal and email_enabled:EmailOutbox.objects.create(notification=n)
 def allowed_status(previous,current):
     return previous==current or not StatusRestriction.objects.filter(previous=previous,current=current).exists()
 
@@ -70,7 +70,7 @@ def tickets(request):
     try:specifications=validate_specifications(category,d.get('specifications',{}))
     except ValueError as exc:return JsonResponse({'error':str(exc)},status=400)
     origin=d.get('origin','request')
-    if origin not in ('request','self','monitoring','preventive'):return JsonResponse({'error':'Invalid ticket origin'},status=400)
+    if not isinstance(origin,str) or origin not in ('request','self','monitoring','preventive'):return JsonResponse({'error':'Invalid ticket origin'},status=400)
     if origin!='request' and p.role not in ('agent','supervisor','manager','head','admin'):return JsonResponse({'error':'IT staff only'},status=403)
     if origin!='request' and p.role in ('agent','supervisor','manager') and target.pk!=p.team_id:return JsonResponse({'error':'Internal tickets must target your own IT team'},status=403)
     self_assign=d.get('self_assign',False)
@@ -341,7 +341,7 @@ def bulk_tickets(request):
             if t.escalated_at:continue
             t.escalated_at=timezone.now();t.save(update_fields=['escalated_at'])
             Reply.objects.create(ticket=t,author=request.user,body='Manual escalation: '+reason.strip(),internal=True)
-            recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['cio','admin','head'])|Q(role__in=['manager','supervisor'],team_id=t.team_id)).exclude(user=request.user)
+            recipients=Profile.objects.filter(user__is_active=True).filter(Q(role__in=['cio','admin','head'])|Q(role__in=['manager','supervisor'],team_id=t.team_id,team_id__isnull=False)).exclude(user=request.user)
             from django.conf import settings
             for member in recipients:
                 n=Notification.objects.create(recipient=member.user,ticket=t,message='Manager escalated ticket')

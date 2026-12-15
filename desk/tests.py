@@ -777,3 +777,69 @@ class ManagementAnalyticsTests(TestCase):
         self.assertEqual(response.context['page'].paginator.count,1)
         self.client.force_login(users['cio'])
         self.assertEqual(self.client.get('/analytics/').status_code,200)
+
+
+class IntegratedTicketReleaseTests(TestCase):
+    def test_full_request_to_reopened_workflow(self):
+        import json
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.core.management import call_command
+        from django.test import override_settings
+        from .models import ITTeam,Category,TeamSLAPolicy,TicketDependency,Notification,EmailOutbox,ReopenEvent
+        dept=Department.objects.create(name='Release18 ward')
+        team=ITTeam.objects.create(name='Release18 infra')
+        other=ITTeam.objects.create(name='Release18 SAP')
+        cat=Category.objects.get(name='Hardware')
+        TeamSLAPolicy.objects.create(team=team,priority='critical',acknowledgement_minutes=5,attendance_minutes=15,resolution_hours=2)
+        users={}
+        for role,assigned in [('employee',None),('agent',team),('supervisor',team),('head',None),('cio',None),('manager',other)]:
+            u=get_user_model().objects.create_user(username='release18-'+role)
+            Profile.objects.create(user=u,department=dept,team=assigned,role=role,email_notifications=False);users[role]=u
+        def post(path,data):return self.client.post(path,json.dumps(data),content_type='application/json')
+        self.client.force_login(users['employee'])
+        with override_settings(LIGHT_EMAIL_ENABLED=True):
+            result=post('/api/tickets/',{'title':'Desktop fault','description':'Synthetic','priority':'critical','team':team.pk,'category':cat.pk,'specifications':{'device_type':'Desktop','model_number':'Test18','location':'Ward'}})
+        self.assertEqual(result.status_code,201)
+        t=Ticket.objects.get(pk=result.json()['id'])
+        url='/api/tickets/'+str(t.pk)+'/'
+        self.assertFalse(EmailOutbox.objects.filter(notification__ticket=t).exists())
+        self.client.force_login(users['manager'])
+        self.assertEqual(self.client.get(url).status_code,404)
+        self.assertEqual(post(url+'dependencies/',{'action':'add'}).status_code,404)
+        self.client.force_login(users['supervisor'])
+        self.assertEqual(post(url,{'assignee':users['agent'].pk,'status':'assigned'}).status_code,200)
+        self.client.force_login(users['agent'])
+        self.assertEqual(post(url,{'milestone':'attend'}).status_code,200)
+        self.assertEqual(post(url,{'status':'hold','reply':'Waiting for vendor'}).status_code,200)
+        due=(timezone.now()+timedelta(hours=1)).isoformat()
+        dependency={'action':'add','kind':'vendor','responsible':'Vendor18','notes':'Inspect','due_at':due}
+        self.assertEqual(post(url+'dependencies/',dict(dependency,kind=[])).status_code,400)
+        result=post(url+'dependencies/',dependency)
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(post(url,{'status':'resolved','resolution_reason':'Fixed'}).status_code,400)
+        self.assertEqual(post(url+'dependencies/',{'action':'complete','id':result.json()['id'],'notes':'Repaired'}).status_code,200)
+        self.assertEqual(post(url,{'status':'resolved','resolution_reason':'Fixed'}).status_code,200)
+        self.client.force_login(users['employee'])
+        self.assertEqual(post(url,{'status':'open','reply':'Fault recurred'}).status_code,200)
+        self.assertEqual(ReopenEvent.objects.filter(ticket=t).count(),1)
+        self.assertNotContains(self.client.get('/tickets/'+str(t.pk)+'/'),'Vendor18')
+        self.client.force_login(users['head'])
+        self.assertEqual(self.client.get('/analytics/').context['summary']['total'],1)
+        self.assertTrue(Notification.objects.filter(ticket=t,recipient=users['head'],message='Ticket reopened').exists())
+        self.client.force_login(users['cio'])
+        self.assertEqual(post(url,{'status':'progress'}).status_code,403)
+
+    def test_teamless_leadership_does_not_receive_manual_escalation(self):
+        from .models import Notification
+        import json
+        dept=Department.objects.create(name='Teamless18')
+        head=get_user_model().objects.create_user(username='head18')
+        supervisor=get_user_model().objects.create_user(username='teamless18')
+        Profile.objects.create(user=head,department=dept,role='head')
+        Profile.objects.create(user=supervisor,department=dept,role='supervisor')
+        t=Ticket.objects.create(title='Unassigned',description='Synthetic',department=dept,creator=head)
+        self.client.force_login(head)
+        result=self.client.post('/api/tickets/bulk/',json.dumps({'ids':[str(t.pk)],'action':'escalate','reason':'Review'}),content_type='application/json')
+        self.assertEqual(result.status_code,200)
+        self.assertFalse(Notification.objects.filter(ticket=t,recipient=supervisor).exists())

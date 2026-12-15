@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.0 — Integration and release qualification
+- End-to-end Django regression covering specifications, team SLA, attendance, hold, dependencies, reopening, notifications and management analytics.
+- Prevent teamless escalation recipients; validate malformed dependency kind; reduce email preference lookups.
+- Benchmark both dashboard and management analytics with synthetic device specifications.
+- Clarify static demo limitations.
+
 ## 1.7.0 — Management analytics
 - Live pending workload by technician, department and team, scoped drill-down, resolution-overdue and dependency counts, recurring category and specification analytics.
 - Apply notification email opt-out consistently at escalation queue creation.

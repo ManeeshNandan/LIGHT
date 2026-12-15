@@ -44,3 +44,11 @@ Do not represent a passed CI workflow as production certification.
 - [ ] Exact 1.0 commit CI and Pages deployment successful
 - [ ] Create v1.0.0 Git tag and publish release notes after verification
 - [ ] Environment-specific production acceptance (see above)
+
+## v1.8 qualification
+- [x] All five v1.7 workflows passed on 11fb4ad162e86750f40d24c596f5dd9d91ea4468
+- [ ] Exact v1.8 commit database, recovery, browser and dependency checks
+- [ ] Inspect dashboard and analytics benchmark results
+- [ ] Physical browser and real Django UI acceptance for v1.1–v1.7 features
+- [ ] Production SMTP, business SLA policies, authentication, representative load and VAPT
+- [ ] Publish release tag after acceptance

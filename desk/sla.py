@@ -22,7 +22,7 @@ def escalate(t,now):
         # One advance warning per milestone; never send a warning after breach.
         lead=min(15,max(1,int((due-t.created).total_seconds()/60)//3))
         if due-timedelta(minutes=lead)<=now<due and t.team_id:
-            recipients=Profile.objects.filter(team_id=t.team_id,role__in=['agent','supervisor'],user__is_active=True)
+            recipients=Profile.objects.filter(team_id=t.team_id,role__in=['agent','supervisor','manager'],user__is_active=True)
             if t.assignee_id:recipients=recipients.filter(Q(user_id=t.assignee_id)|Q(role='supervisor'))
             if recipients.exists():
                 event,created=SLAEscalation.objects.get_or_create(ticket=t,milestone=milestone,level='warning')
@@ -36,12 +36,12 @@ def escalate(t,now):
             if role in ('supervisor','manager'):
                 if not t.team_id:continue
                 q &= Q(team_id=t.team_id)
-            recipients=list(Profile.objects.filter(q,user__is_active=True).values_list('user_id',flat=True))
+            recipients=list(Profile.objects.filter(q,user__is_active=True).values_list('user_id','email_notifications'))
             if not recipients:continue
             event,created=SLAEscalation.objects.get_or_create(ticket=t,milestone=milestone,level=role)
             if not created:continue
-            for uid in recipients:
+            for uid,email_enabled in recipients:
                 n=Notification.objects.create(recipient_id=uid,ticket=t,message=milestone.title()+' SLA exceeded — '+role)
-                if settings.LIGHT_EMAIL_ENABLED and Profile.objects.filter(user_id=uid,email_notifications=True).exists():EmailOutbox.objects.create(notification=n)
+                if settings.LIGHT_EMAIL_ENABLED and email_enabled:EmailOutbox.objects.create(notification=n)
             if not t.escalated_at:
                 t.escalated_at=now;t.save(update_fields=['escalated_at'])

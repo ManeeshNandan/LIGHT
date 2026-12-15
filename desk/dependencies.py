@@ -20,7 +20,7 @@ def dependency_action(request,pk):
     if not isinstance(notes,str) or not notes.strip() or len(notes)>2000:return JsonResponse({'error':'Notes required (maximum 2000 characters)'},status=400)
     if action=='add':
         kind=d.get('kind'); responsible=d.get('responsible'); raw=d.get('due_at')
-        if kind not in dict(TicketDependency.TYPES) or not isinstance(responsible,str) or not responsible.strip() or len(responsible)>150 or not isinstance(raw,str) or len(raw)>50:return JsonResponse({'error':'Invalid dependency fields'},status=400)
+        if not isinstance(kind,str) or kind not in dict(TicketDependency.TYPES) or not isinstance(responsible,str) or not responsible.strip() or len(responsible)>150 or not isinstance(raw,str) or len(raw)>50:return JsonResponse({'error':'Invalid dependency fields'},status=400)
         try:due=parse_datetime(raw)
         except (ValueError,OverflowError):due=None
         if not due or timezone.is_naive(due) or due<=timezone.now():return JsonResponse({'error':'Future deadline with timezone required'},status=400)
