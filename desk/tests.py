@@ -550,3 +550,40 @@ class ITLeadershipTests(TestCase):
         Ticket.objects.create(title='Private',description='Synthetic',department=dept,creator=u)
         self.client.force_login(u)
         self.assertEqual(self.client.get('/api/tickets/').json()['tickets'],[])
+
+
+class TeamSLATests(TestCase):
+    def test_snapshot_milestones_and_idempotent_escalation(self):
+        import json
+        from datetime import timedelta
+        from django.utils import timezone
+        from django.core.management import call_command
+        from django.test import override_settings
+        from .models import ITTeam,TeamSLAPolicy,SLAEscalation,Notification
+        dept=Department.objects.create(name='SLA12')
+        team=ITTeam.objects.create(name='SAP12')
+        other=ITTeam.objects.create(name='Digital12')
+        TeamSLAPolicy.objects.create(team=team,priority='critical',acknowledgement_minutes=5,attendance_minutes=10,resolution_hours=2,manager_delay_minutes=15,head_delay_minutes=30,cio_delay_minutes=60)
+        TeamSLAPolicy.objects.create(team=other,priority='critical',resolution_hours=4)
+        users={}
+        for role,assigned in [('employee',None),('agent',team),('supervisor',team),('manager',team),('head',None),('cio',None)]:
+            u=get_user_model().objects.create_user(username='sla12-'+role)
+            Profile.objects.create(user=u,department=dept,team=assigned,role=role);users[role]=u
+        self.client.force_login(users['employee'])
+        data={'title':'Synthetic','description':'Test','team':team.pk,'priority':'critical'}
+        response=self.client.post('/api/tickets/',json.dumps(data),content_type='application/json')
+        self.assertEqual(response.status_code,201)
+        t=Ticket.objects.get(pk=response.json()['id'])
+        self.assertEqual(t.sla_hours,2)
+        self.assertEqual(t.attendance_policy['attend'],10)
+        url='/api/tickets/'+str(t.pk)+'/'
+        self.assertEqual(self.client.post(url,json.dumps({'milestone':'attend'}),content_type='application/json').status_code,400)
+        Ticket.objects.filter(pk=t.pk).update(created=timezone.now()-timedelta(minutes=45))
+        with override_settings(LIGHT_EMAIL_ENABLED=False):
+            call_command('process_ticket_jobs');call_command('process_ticket_jobs')
+        self.assertEqual(SLAEscalation.objects.filter(ticket=t,milestone='attendance').count(),3)
+        self.assertEqual(Notification.objects.filter(ticket=t,recipient=users['supervisor'],message='Attendance SLA exceeded — supervisor').count(),1)
+        self.client.force_login(users['agent'])
+        self.assertEqual(self.client.post(url,json.dumps({'milestone':'attend'}),content_type='application/json').status_code,200)
+        t.refresh_from_db();self.assertIsNotNone(t.attended_at);self.assertIsNotNone(t.acknowledged_at)
+        self.assertEqual(self.client.get('/tickets/'+str(t.pk)+'/').status_code,200)

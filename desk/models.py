@@ -49,6 +49,9 @@ class Ticket(models.Model):
     rating=models.PositiveSmallIntegerField(null=True,blank=True,choices=[(n,str(n)) for n in range(1,6)])
     resolution_reason=models.TextField(blank=True)
     revision=models.PositiveBigIntegerField(default=0)
+    acknowledged_at=models.DateTimeField(null=True,blank=True)
+    attended_at=models.DateTimeField(null=True,blank=True)
+    attendance_policy=models.JSONField(default=dict,blank=True)
     @property
     def reference(self):return 'LGT-'+self.id.hex.upper()
     class Meta:
@@ -144,3 +147,30 @@ class StatusRestriction(models.Model):
     class Meta:
         constraints=[models.UniqueConstraint(fields=['previous','current'],name='desk_unique_status_restriction')]
     def __str__(self):return self.previous+' → '+self.current
+
+class TeamSLAPolicy(models.Model):
+    team=models.ForeignKey(ITTeam,on_delete=models.PROTECT)
+    priority=models.CharField(max_length=12,choices=Ticket._meta.get_field('priority').choices)
+    acknowledgement_minutes=models.PositiveIntegerField(default=15,validators=[MinValueValidator(1),MaxValueValidator(10080)])
+    attendance_minutes=models.PositiveIntegerField(default=30,validators=[MinValueValidator(1),MaxValueValidator(10080)])
+    resolution_hours=models.PositiveIntegerField(default=24,validators=[MinValueValidator(1),MaxValueValidator(8760)])
+    manager_delay_minutes=models.PositiveIntegerField(default=15,validators=[MaxValueValidator(10080)])
+    head_delay_minutes=models.PositiveIntegerField(default=30,validators=[MaxValueValidator(10080)])
+    cio_delay_minutes=models.PositiveIntegerField(default=60,validators=[MaxValueValidator(10080)])
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['team','priority'],name='desk_team_priority_sla')]
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if not self.acknowledgement_minutes<=self.attendance_minutes<=self.resolution_hours*60:
+            raise ValidationError('Acknowledgement <= attendance <= resolution is required.')
+        if not self.manager_delay_minutes<=self.head_delay_minutes<=self.cio_delay_minutes:
+            raise ValidationError('Escalation delays must be ordered.')
+    def __str__(self):return str(self.team)+' / '+self.priority
+
+class SLAEscalation(models.Model):
+    ticket=models.ForeignKey(Ticket,on_delete=models.PROTECT,related_name='sla_events')
+    milestone=models.CharField(max_length=16)
+    level=models.CharField(max_length=12)
+    created=models.DateTimeField(auto_now_add=True)
+    class Meta:
+        constraints=[models.UniqueConstraint(fields=['ticket','milestone','level'],name='desk_sla_event_unique')]

@@ -8,6 +8,8 @@ from django.views.decorators.http import require_http_methods
 from django.db import transaction
 from django.db.models import Q
 from .models import Ticket,Profile,Reply,Audit,ITTeam,Transfer,Assignment,SLAPolicy,Notification,Attachment,Category,EmailOutbox,TicketLink,StatusRestriction
+from .sla import snapshot, milestones
+
 def profile(request):
     if not request.user.is_authenticated or not request.user.is_active: return None
     return Profile.objects.filter(user=request.user).first()
@@ -41,7 +43,7 @@ def related_tickets(p,t):
 
 def record(t):
     due=t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority])
-    return {'id':str(t.id),'reference':t.reference,'revision':t.revision,'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
+    return {'id':str(t.id),'reference':t.reference,'revision':t.revision,'acknowledged_at':t.acknowledged_at,'attended_at':t.attended_at,'sla_milestones':[{'name':name,'due':deadline,'completed':done} for name,deadline,done in milestones(t)],'resolution_reason':t.resolution_reason,'title':t.title,'category':t.category.name if t.category_id else None,'description':t.description,'status':t.status,'priority':t.priority,'department':t.department.name,'team':t.team.name if t.team_id else None,'assignee':t.assignee_id,'created':t.created,'rating':t.rating,'first_response_at':t.first_response_at,'escalated_at':t.escalated_at,'resolved_at':t.resolved_at,'due':due,'overdue':t.status not in ('resolved','closed') and timezone.now()>due}
 @require_http_methods(['GET','POST'])
 @transaction.atomic
 def tickets(request):
@@ -63,7 +65,8 @@ def tickets(request):
         if type(d['category']) is not int:return JsonResponse({'error':'Invalid category'},status=400)
         category=Category.objects.filter(pk=d['category'],active=True).first()
         if not category:return JsonResponse({'error':'Invalid category'},status=400)
-    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=sla_for(priority))
+    hours,policy=snapshot(target,priority,sla_for(priority))
+    t=Ticket.objects.create(category=category,title=title.strip(),description=body,priority=priority,department=p.department,team=target,creator=request.user,sla_hours=hours,attendance_policy=policy)
     notify(t,request.user,'New ticket')
     return JsonResponse(record(t),status=201)
 @require_http_methods(['GET','POST'])
@@ -104,7 +107,17 @@ def detail(request,pk):
             if p.role not in ('admin','head','manager','supervisor'):return JsonResponse({'error':'Forbidden'},status=403)
             assignee=d['assignee']
             if assignee is not None and (type(assignee) is not int or not Profile.objects.filter(user_id=assignee,team=target,role__in=['agent','manager','supervisor'],user__is_active=True).exists()):return JsonResponse({'error':'Invalid technician'},status=400)
-        changed=status!=t.status or target!=t.team or assignee!=t.assignee_id
+        milestone=d.get('milestone')
+        if milestone is not None and (not manage or milestone not in ('acknowledge','attend') or t.status in ('resolved','closed')):return JsonResponse({'error':'Invalid or unauthorized milestone'},status=400)
+        milestone_changed=False
+        if milestone is not None:
+            stamp=timezone.now()
+            if not t.acknowledged_at:t.acknowledged_at=stamp;milestone_changed=True
+            if milestone=='attend' and not t.attended_at:t.attended_at=stamp;milestone_changed=True
+            if milestone_changed:
+                t.save(update_fields=['acknowledged_at','attended_at'])
+                Reply.objects.create(ticket=t,author=request.user,body='IT '+('attendance started' if milestone=='attend' else 'acknowledged ticket'),internal=False)
+        changed=status!=t.status or target!=t.team or assignee!=t.assignee_id or milestone_changed
         if target!=t.team:
             Transfer.objects.create(ticket=t,actor=request.user,previous=t.team,current=target)
         if assignee!=t.assignee_id:

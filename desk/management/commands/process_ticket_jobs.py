@@ -6,11 +6,17 @@ from django.db import transaction
 from django.utils import timezone
 from desk.models import EmailOutbox, Ticket, Profile, Notification
 from desk.views import scope, DEFAULT_SLA
+from desk.sla import escalate
 class Command(BaseCommand):
     help='Escalate overdue tickets and process a bounded batch of email notifications.'
     def handle(self,*args,**kwargs):
         now=timezone.now()
-        for pk in Ticket.objects.exclude(status__in=['resolved','closed']).filter(escalated_at__isnull=True,created__lte=now-timedelta(hours=1)).values_list('pk',flat=True).iterator():
+        for pk in Ticket.objects.exclude(status__in=['resolved','closed']).exclude(attendance_policy={}).values_list('pk',flat=True).iterator():
+            with transaction.atomic():
+                t=Ticket.objects.select_for_update().exclude(status__in=['resolved','closed']).filter(pk=pk).first()
+                if t:escalate(t,now)
+        # Older tickets retain the original resolution-only escalation behavior.
+        for pk in Ticket.objects.exclude(status__in=['resolved','closed']).filter(attendance_policy={},escalated_at__isnull=True,created__lte=now-timedelta(hours=1)).values_list('pk',flat=True).iterator():
             with transaction.atomic():
                 t=Ticket.objects.select_for_update().filter(pk=pk,escalated_at__isnull=True).exclude(status__in=['resolved','closed']).first()
                 if not t or now<t.created+timedelta(hours=t.sla_hours or DEFAULT_SLA[t.priority]):continue

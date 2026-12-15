@@ -77,3 +77,6 @@ All Django settings are loaded from the project-root `.env`, independent of the 
 
 ## v1.1 — IT leadership hierarchy
 The IT Head has cross-team operational ticket access, assignment, escalation and reports, but cannot administer accounts or system settings. IT Supervisors can manage tickets and assignments within their own team. CIO remains read-only; System Admin retains configuration authority. Head accounts must be provisioned through Django administration; supervisor provisioning requires an active team. Demo IDs: 9800 (IT Head), 9201 (Infrastructure Supervisor), 9202 (HIS), 9203 (Digital), 9204 (SAP). This is role-based organizational scope, not a separate reporting-line tree.
+
+## v1.2 — Team SLA matrix
+Configure Team SLA policies in Django admin by team and priority. Each new ticket snapshots acknowledgement and attendance minutes, resolution hours, and escalation delays for manager, head and CIO. Supervisor escalation starts at breach; later stages run via the existing minute-scheduled ticket job. Explicit acknowledge and start-attendance actions record timestamps. Transfers retain original deadlines; older tickets keep resolution-only behavior. All deadlines are calendar time. In-app notifications are always generated for configured recipients; SMTP remains optional. The static demo does not simulate the new SLA engine.

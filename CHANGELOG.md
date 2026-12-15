@@ -1,5 +1,8 @@
 # Changelog
 
+## 1.2.0 — Team SLA matrix
+- Team/priority policy, immutable new-ticket deadlines, explicit acknowledgement and attendance, staged deduplicated escalation.
+
 ## 1.1.0 — IT leadership
 - Add IT Head and IT Supervisor roles, scoped permissions, operational dashboards and escalation recipients.
 - Extend employee provisioning for supervisors and add fictional leadership demo accounts.
